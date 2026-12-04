@@ -64,6 +64,21 @@ class ManageConnectionsUseCase:
                 return True
         return False
 
+    def set_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
+        if not any(c is connection for c in self.patcher.connections):
+            return False
+        try:
+            updated = replace(connection, source_port=connection.source_instrument.get_output(source_port_name),
+                              target_port=connection.target_instrument.get_input(target_port_name))
+        except ValueError:
+            return False
+        if self._same_ports(connection, updated):
+            return True
+        if any(c is not connection and self._same_ports(c, updated) for c in self.patcher.connections):
+            return False
+        self.apply_connections([updated if c is connection else c for c in self.patcher.connections])
+        return True
+
     def _connect_ports(self, source_port: AudioPort, target_port: AudioPort) -> None:
         if source_port.is_stereo:
             if target_port.is_stereo:

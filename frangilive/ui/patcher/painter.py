@@ -32,6 +32,7 @@ class PatcherPainterMixin:
     """Painting and rendering behavior for PatcherWidget."""
 
     def paintEvent(self, event):
+        self._sync_wire_inspector()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.TextAntialiasing)
@@ -52,10 +53,10 @@ class PatcherPainterMixin:
         painter.end()
 
     def _draw_background_circle(self, painter: QPainter):
-        center_x = self.width() / 2.0
+        center_x = self._canvas_center().x()
         center_y = self.height() / 2.0
         margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
-        radius = max(self._config.min_layout_radius, min(self.width(), self.height()) / 2.0 - margin)
+        radius = max(self._config.min_layout_radius, min(self.width() - self._wire_inspector.width(), self.height()) / 2.0 - margin)
 
         pen = QPen(QColor(*self._config.background_circle_color))
         pen.setWidth(self._config.background_circle_width)
@@ -232,11 +233,12 @@ class PatcherPainterMixin:
                 continue
 
             for item in cable_items:
+                selected = self._connection_key(item["conn"]) == self._selected_key
                 self._draw_arrow(
                     painter,
                     path=item["path"],
-                    color=item["color"],
-                    line_width=self._config.connection_line_width,
+                    color=QColor("#FFD166") if selected else item["color"],
+                    line_width=self._config.connection_line_width + 3 if selected else self._config.connection_line_width,
                     arrow_size=self._config.connection_arrow_size,
                 )
 

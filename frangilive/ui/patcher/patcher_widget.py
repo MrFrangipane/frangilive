@@ -1,9 +1,9 @@
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal, QSignalBlocker
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainterPath, QImage
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QMenu, QPushButton, QSlider, QVBoxLayout, QWidget
 from importlib.resources import files, as_file
 
 from frangilive.app import FrangiliveApp
@@ -40,6 +40,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._config = config if config is not None else PatcherWidgetConfig()
         self._patcher = app.patcher
         self._device_library = app.device_library
+        self._selected_key = None
+        self._init_wire_inspector()
 
         self.setAttribute(Qt.WA_AcceptTouchEvents, True)
         self.setMouseTracking(True)
@@ -73,6 +75,117 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         # Icon cache
         self._icons: dict[str, QSvgRenderer | QImage] = {}
         self._load_icons()
+
+    def _init_wire_inspector(self):
+        self._wire_inspector = QWidget(self)
+        self._wire_inspector.setFixedWidth(140)
+        layout = QVBoxLayout(self._wire_inspector)
+        self._source_label = QLabel()
+        self._target_label = QLabel()
+        self._source_port_combo = QComboBox()
+        self._target_port_combo = QComboBox()
+        for label, combo in ((self._source_label, self._source_port_combo),
+                             (self._target_label, self._target_port_combo)):
+            label.setWordWrap(True)
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(1)
+            layout.addWidget(label)
+            layout.addWidget(combo)
+            combo.currentTextChanged.connect(self._set_selected_ports)
+        self._level_label = QLabel()
+        layout.addWidget(self._level_label)
+        self._level_slider = QSlider(Qt.Vertical)
+        self._level_slider.setRange(-600, 60)
+        self._level_slider.valueChanged.connect(self._set_selected_level)
+        layout.addWidget(self._level_slider, 1, Qt.AlignHCenter)
+        self._delete_wire_button = QPushButton("Delete wire")
+        self._delete_wire_button.clicked.connect(self._delete_selected_connection)
+        layout.addWidget(self._delete_wire_button)
+        self._wire_inspector.show()
+        self._sync_wire_inspector()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._wire_inspector.setGeometry(0, 0, self._wire_inspector.width(), self.height())
+
+    def _canvas_center(self):
+        return QPointF((self.width() + self._wire_inspector.width()) / 2.0, self.height() / 2.0)
+
+    @staticmethod
+    def _connection_key(connection):
+        return (connection.source_instrument.name, connection.source_port.name,
+                connection.target_instrument.name, connection.target_port.name)
+
+    def _selected_connection(self):
+        return next((c for c in self._patcher.connections
+                     if self._connection_key(c) == self._selected_key), None)
+
+    def _sync_wire_inspector(self):
+        connection = self._selected_connection()
+        if connection is None:
+            self._selected_key = None
+            self._source_label.setText("")
+            self._target_label.setText("")
+            self._level_label.setText("Level")
+            for combo in (self._source_port_combo, self._target_port_combo):
+                with QSignalBlocker(combo):
+                    combo.clear()
+            for control in (self._source_port_combo, self._target_port_combo,
+                            self._level_slider, self._delete_wire_button):
+                control.setEnabled(False)
+            return
+        for control in (self._source_port_combo, self._target_port_combo,
+                        self._level_slider, self._delete_wire_button):
+            control.setEnabled(True)
+        self._source_label.setText(connection.source_instrument.name)
+        self._target_label.setText(connection.target_instrument.name)
+        for combo, ports, selected in ((self._source_port_combo, connection.source_instrument.outputs, connection.source_port),
+                                       (self._target_port_combo, connection.target_instrument.inputs, connection.target_port)):
+            with QSignalBlocker(combo):
+                names = [port.name for port in ports]
+                if [combo.itemText(i) for i in range(combo.count())] != names:
+                    combo.clear()
+                    combo.addItems(names)
+                combo.setCurrentText(selected.name)
+        self._level_label.setText(f"Level: {connection.level_db:+.1f} dB")
+        with QSignalBlocker(self._level_slider):
+            self._level_slider.setValue(round(connection.level_db * 10))
+
+    def _set_selected_ports(self):
+        connection = self._selected_connection()
+        if connection is None:
+            return
+        source = self._source_port_combo.currentText()
+        target = self._target_port_combo.currentText()
+        try:
+            success = self._app.manage_connections.set_ports(connection, source, target)
+        except ValueError:
+            success = False
+        if success:
+            self._selected_key = (connection.source_instrument.name, source, connection.target_instrument.name, target)
+            self.connectionChanged.emit()
+        self.update()
+
+    def update(self, *args):
+        if hasattr(self, "_wire_inspector"):
+            self._sync_wire_inspector()
+        super().update(*args)
+
+    def _set_selected_level(self, value):
+        connection = self._selected_connection()
+        if connection is None:
+            self.update()
+            return
+        if self._app.set_connection_level(*self._selected_key, value / 10.0):
+            self.connectionChanged.emit()
+        self.update()
+
+    def _delete_selected_connection(self):
+        connection = self._selected_connection()
+        if connection is not None:
+            self._disconnect_connection(connection)
+        else:
+            self.update()
 
     def _load_icons(self):
         """Loads all icons from resources into the cache."""
@@ -125,11 +238,11 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             self._node_rects = rects
             return rects
 
-        center_x = self.width() / 2.0
+        center_x = self._canvas_center().x()
         center_y = self.height() / 2.0
 
         margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
-        radius = max(self._config.min_layout_radius, min(self.width(), self.height()) / 2.0 - margin)
+        radius = max(self._config.min_layout_radius, min(self.width() - self._wire_inspector.width(), self.height()) / 2.0 - margin)
 
         for i, instrument in enumerate(instruments):
             angle = -math.pi / 2.0 + (2.0 * math.pi * i) / n
@@ -173,7 +286,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         if not src_rect or not tgt_rect:
             return QPainterPath()
 
-        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        center = self._canvas_center()
         return trimmed_curved_path_between_shapes(
             start_shape=node_shape(src_rect),
             start_center=src_rect.center(),
@@ -239,7 +352,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
                 target_shape = node_shape(tgt_rect)
                 target_point = tgt_rect.center()
 
-        center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        center = self._canvas_center()
         return trimmed_curved_path_between_shapes(
             start_shape=node_shape(src_rect),
             start_center=src_rect.center(),
@@ -301,8 +414,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         else:
             self._press_device = None
             conn = self._get_connection_at_pos(pos)
-            if conn:
-                self._disconnect_connection(conn)
+            self._selected_key = self._connection_key(conn) if conn else None
 
         self.update()
 
@@ -568,13 +680,14 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self.update()
 
     def _disconnect_connection(self, connection: AudioConnection):
-        self._app.disconnect(
+        success = self._app.disconnect(
             connection.source_instrument.name,
             connection.source_port.name,
             connection.target_instrument.name,
             connection.target_port.name,
         )
-        self.connectionChanged.emit()
+        if success:
+            self.connectionChanged.emit()
         self.update()
 
     def _disconnect_device_connections(self, device: AudioInstrument):

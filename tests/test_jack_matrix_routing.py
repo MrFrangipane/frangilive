@@ -36,6 +36,19 @@ class MatrixRoutingTest(unittest.TestCase):
         self.assertEqual(patcher.connections[0].level_db, 3.0)
         self.assertTrue(use_case.disconnect("source", "out", "target", "in"))
 
+    def test_six_db_boost_reaches_both_matrix_channels(self):
+        source = AudioInstrument("source", outputs=[AudioPort("out", "source:1", "source:2")])
+        target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
+        patcher = Patcher(DeviceLibrary("test", [source, target]))
+        use_case = ManageConnectionsUseCase(self.system, patcher)
+        self.system._matrix = self.process
+        self.assertTrue(use_case.connect("source", "out", "target", "in"))
+        self.assertTrue(use_case.set_level("source", "out", "target", "in", 6.0))
+        gain = 10 ** (6.0 / 20)
+        self.assertEqual(self.process.stdin.getvalue().splitlines()[-1],
+                         f"MATRIX 0,0,{gain} 1,1,{gain}")
+        self.assertEqual(patcher.connections[0].level_db, 6.0)
+
     def test_invalid_level_does_not_change_patch(self):
         source = AudioInstrument("source", outputs=[AudioPort("out", "source:1")])
         target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1")])
