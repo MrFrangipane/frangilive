@@ -685,6 +685,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     ):
         success = self._app.connect(source.name, source_port, target.name, target_port)
         if success:
+            self._selected_key = (source.name, source_port, target.name, target_port)
             self.connectionChanged.emit()
 
         self.update()

@@ -215,6 +215,9 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(connections), 1)
         self.assertEqual(connections[0].source_port.name, digitakt.get_default_output().name)
         self.assertEqual(connections[0].target_port.name, main_lr.get_default_input().name)
+        self.assertEqual(self.widget._selected_connection(), connections[0])
+        self.assertEqual(self.widget._source_port_combo.currentText(), connections[0].source_port.name)
+        self.assertTrue(self.widget._level_slider.isEnabled())
 
     def test_configurable_timer_intervals(self):
         # Default intervals
@@ -696,6 +699,17 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(conns), 1)
         self.assertEqual(conns[0].source_port.name, "Out")
         self.assertEqual(conns[0].target_port.name, "Main L")
+        self.assertEqual(self.widget._selected_connection(), conns[0])
+
+    def test_failed_connection_preserves_selection(self):
+        source = self.app.device_library.get_instrument("Digitakt")
+        target = self.app.device_library.get_instrument("Main LR")
+        self.widget._connect_devices(source, "Track 1", target, "Main LR")
+        selected = self.widget._selected_connection()
+        self.widget._connect_devices(source, "Track 2", target, "Main LR")
+        self.widget._connect_devices(source, "Track 1", target, "Main LR")
+        self.assertEqual(self.widget._selected_connection(), self.app.patcher.connections[1])
+        self.assertNotEqual(self.widget._selected_connection(), selected)
 
     def test_select_default_port_single_port_bypasses_dialog(self):
         mic = self.app.device_library.get_instrument("Microphone")
