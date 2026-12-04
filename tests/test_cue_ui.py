@@ -85,6 +85,23 @@ class TestCueUI(unittest.TestCase):
         self.assertEqual(len(self.app.patcher.connections), 1)
         self.assertEqual(self.cue_widget._cue_list_widget.currentRow(), 0)
 
+    def test_cue_buttons_act_on_press_only(self):
+        self.cue_widget.show()
+        button = self.cue_widget._btn_new
+        QTest.mousePress(button, Qt.MouseButton.LeftButton)
+        self.assertEqual(len(self.app.cue_list), 1)
+        QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
+        self.assertEqual(len(self.app.cue_list), 1)
+
+        self.cue_widget.create_new_cue()
+        for button, expected in ((self.cue_widget._btn_first, 0),
+                                 (self.cue_widget._btn_next, 1),
+                                 (self.cue_widget._btn_prev, 0)):
+            QTest.mousePress(button, Qt.MouseButton.LeftButton)
+            self.assertEqual(self.app.cue_list.current_index, expected)
+            QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
+            self.assertEqual(self.app.cue_list.current_index, expected)
+
     def test_save_current_cue_updates_patch(self):
         # Create Cue 1 (empty)
         self.cue_widget.create_new_cue()

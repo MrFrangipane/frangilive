@@ -66,6 +66,9 @@ if __name__ == "__main__":
     if sys.platform != "linux":
         window.resize(1024, 600)
     window.setCentralWidget(main_container)
-    window.show()
+    if sys.platform == "linux":
+        window.showFullScreen()
+    else:
+        window.show()
 
     sys.exit(app.exec())

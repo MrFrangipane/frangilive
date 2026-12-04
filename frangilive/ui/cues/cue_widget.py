@@ -79,23 +79,23 @@ class CueWidget(QWidget):
 
         self._btn_first = QPushButton("|< First", self)
         self._btn_first.setMinimumHeight(44)
-        self._btn_first.clicked.connect(self.go_to_first_cue)
+        self._btn_first.pressed.connect(self.go_to_first_cue)
         main_layout.addWidget(self._btn_first, 2, 0, 1, 2)
 
         self._btn_prev = QPushButton("< Prev", self)
         self._btn_prev.setMinimumHeight(44)
-        self._btn_prev.clicked.connect(self.go_to_previous_cue)
+        self._btn_prev.pressed.connect(self.go_to_previous_cue)
         main_layout.addWidget(self._btn_prev, 2, 2, 1, 2)
 
         self._btn_next = QPushButton("Next >", self)
         self._btn_next.setMinimumHeight(44)
-        self._btn_next.clicked.connect(self.go_to_next_cue)
+        self._btn_next.pressed.connect(self.go_to_next_cue)
         main_layout.addWidget(self._btn_next, 2, 4, 1, 2)
 
         # Action buttons
         self._btn_new = QPushButton("+ New Cue", self)
         self._btn_new.setMinimumHeight(44)
-        self._btn_new.clicked.connect(self.create_new_cue)
+        self._btn_new.pressed.connect(self.create_new_cue)
         main_layout.addWidget(self._btn_new, 3, 0, 1, 6)
 
         self._btn_save = ConfirmButton("Save Cue", confirm_text="Overwrite ?", parent=self)
