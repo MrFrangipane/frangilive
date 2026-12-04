@@ -1,6 +1,6 @@
 import os
 import unittest
-from PySide6.QtCore import Qt, QPointF, QPoint
+from PySide6.QtCore import Qt, QPointF, QPoint, QEvent
 from PySide6.QtGui import QMouseEvent, QPainter, QImage
 from PySide6.QtWidgets import QApplication
 
@@ -57,6 +57,35 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(self.app.patcher.connections, [])
         self.assertFalse(self.widget._wire_inspector.isHidden())
         self.assertFalse(self.widget._level_slider.isEnabled())
+
+    def test_repeated_wire_taps_cycle_ports_and_wrap(self):
+        from frangilive.devices.domain.audio_instrument import AudioInstrument
+        from frangilive.devices.domain.audio_port import AudioPort
+
+        source = AudioInstrument("cycle source", outputs=[AudioPort("out1", "o1"), AudioPort("out2", "o2"), AudioPort("out3", "o3")])
+        target = AudioInstrument("cycle target", inputs=[AudioPort("in", "i1")])
+        self.app.device_library.audio_instruments.extend([source, target])
+        self.app.device_library._audio_instruments_index.update({source.name: source, target.name: target})
+        for port in source.outputs:
+            self.assertTrue(self.app.connect(source.name, port.name, target.name, "in"))
+        self.widget._calculate_node_rects()
+        connections = self.app.patcher.connections
+        pos = self.widget._connection_path(connections[0]).pointAtPercent(0.5)
+        for connection in [*connections, connections[0]]:
+            self.widget._handle_press(pos)
+            self.widget._handle_release(pos)
+            self.assertEqual(self.widget._selected_key, self.widget._connection_key(connection))
+            self.assertEqual(self.widget._source_port_combo.currentText(), connection.source_port.name)
+        self.widget._handle_press(QPointF(0, 0))
+        self.assertIsNone(self.widget._selected_key)
+        self.widget._handle_press(pos)
+        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[0]))
+        event = QMouseEvent(QEvent.MouseButtonDblClick, pos, pos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        self.widget.mouseDoubleClickEvent(event)
+        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[1]))
+        self.widget._delete_selected_connection()
+        self.widget._handle_press(pos)
+        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[0]))
 
     def test_wire_inspector_tracks_external_patch_replacement(self):
         source = self.app.device_library.get_instrument("Digitakt")

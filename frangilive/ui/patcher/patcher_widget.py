@@ -403,6 +403,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             device = self._get_device_at_pos(event.position())
             if device:
                 self._show_device_config(device)
+            else:
+                self._handle_press(event.position())
 
     def _handle_press(self, pos: QPointF):
         device = self._get_device_at_pos(pos)
@@ -414,6 +416,13 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         else:
             self._press_device = None
             conn = self._get_connection_at_pos(pos)
+            if conn:
+                pair = {conn.source_instrument.name, conn.target_instrument.name}
+                candidates = [c for c in self._patcher.connections
+                              if {c.source_instrument.name, c.target_instrument.name} == pair]
+                keys = [self._connection_key(c) for c in candidates]
+                if self._selected_key in keys:
+                    conn = candidates[(keys.index(self._selected_key) + 1) % len(candidates)]
             self._selected_key = self._connection_key(conn) if conn else None
 
         self.update()
