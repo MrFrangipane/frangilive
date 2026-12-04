@@ -95,7 +95,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._level_label = QLabel()
         layout.addWidget(self._level_label)
         self._level_slider = QSlider(Qt.Vertical)
-        self._level_slider.setRange(-600, 60)
+        self._level_slider.setRange(-200, 60)
         self._level_slider.valueChanged.connect(self._set_selected_level)
         layout.addWidget(self._level_slider, 1, Qt.AlignHCenter)
         self._delete_wire_button = QPushButton("Delete wire")
