@@ -6,10 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <errno.h>
 
 #define MAX_PORTS 128
 #define ROUTES (MAX_PORTS * MAX_PORTS)
-#define LINE_SIZE (8 * ROUTES + 16)
+#define LINE_SIZE (40 * ROUTES + 16)
 #define DIRTY 4u
 
 typedef struct {
@@ -17,7 +18,7 @@ typedef struct {
     unsigned inputs, outputs, fade_samples;
     jack_port_t *in[MAX_PORTS], *out[MAX_PORTS];
     const jack_default_audio_sample_t *in_buffer[MAX_PORTS];
-    unsigned char target[3][ROUTES], control[ROUTES], staging[ROUTES];
+    float target[3][ROUTES], control[ROUTES], staging[ROUTES];
     _Atomic unsigned middle;
     unsigned writer, reader;
     float gain[MAX_PORTS * MAX_PORTS];
@@ -26,7 +27,7 @@ typedef struct {
 static void publish(matrix_t *m)
 {
     unsigned previous;
-    memcpy(m->target[m->writer], m->control, m->inputs * m->outputs);
+    memcpy(m->target[m->writer], m->control, m->inputs * m->outputs * sizeof(*m->control));
     previous = atomic_exchange_explicit(&m->middle, m->writer | DIRTY, memory_order_acq_rel);
     m->writer = previous & ~DIRTY;
 }
@@ -47,11 +48,16 @@ static int process(jack_nframes_t nframes, void *arg)
         for (i = 0; i < m->inputs; ++i) {
             unsigned index = o * m->inputs + i;
             float gain = m->gain[index];
-            float target = m->target[m->reader][index] ? 1.0f : 0.0f;
+            float target = m->target[m->reader][index];
             if (gain == 0.0f && target == 0.0f) continue;
             for (n = 0; n < nframes; ++n) {
-                if (gain < target) gain = fminf(target, gain + step);
-                else if (gain > target) gain = fmaxf(target, gain - step);
+                if (gain < target) {
+                    float next = gain + step;
+                    gain = fminf(target, next == gain ? nextafterf(gain, target) : next);
+                } else if (gain > target) {
+                    float next = gain - step;
+                    gain = fmaxf(target, next == gain ? nextafterf(gain, target) : next);
+                }
                 out[n] += m->in_buffer[i][n] * gain;
             }
             m->gain[index] = gain;
@@ -74,17 +80,28 @@ static int parse_uint(const char *s, unsigned *out, unsigned max)
 static int parse_matrix(matrix_t *m, char **save)
 {
     char *pair;
-    memset(m->staging, 0, m->inputs * m->outputs);
+    memset(m->staging, 0, m->inputs * m->outputs * sizeof(*m->staging));
     while ((pair = strtok_r(NULL, " \t\r\n", save))) {
         char *comma = strchr(pair, ',');
+        char *gain_text, *end;
         unsigned input, output;
+        float gain = 1.0f;
         if (!comma) return 0;
         *comma++ = '\0';
+        gain_text = strchr(comma, ',');
+        if (gain_text) {
+            *gain_text++ = '\0';
+            if (!*gain_text) return 0;
+            errno = 0;
+            gain = strtof(gain_text, &end);
+            if (end == gain_text || *end || !isfinite(gain) || gain < 0.0f ||
+                (errno == ERANGE && gain == 0.0f)) return 0;
+        }
         if (!parse_uint(pair, &input, m->inputs - 1) ||
             !parse_uint(comma, &output, m->outputs - 1)) return 0;
-        m->staging[output * m->inputs + input] = 1;
+        m->staging[output * m->inputs + input] = gain;
     }
-    memcpy(m->control, m->staging, m->inputs * m->outputs);
+    memcpy(m->control, m->staging, m->inputs * m->outputs * sizeof(*m->control));
     publish(m);
     return 1;
 }
@@ -154,7 +171,7 @@ int main(int argc, char **argv)
         if (command && !strcmp(command, "SET") && a && b && c && !extra &&
             parse_uint(a, &input, m->inputs - 1) && parse_uint(b, &output, m->outputs - 1) &&
             parse_uint(c, &enabled, 1)) {
-            m->control[output * m->inputs + input] = (unsigned char)enabled;
+            m->control[output * m->inputs + input] = (float)enabled;
             publish(m);
             puts("OK");
         } else puts("ERR invalid command");

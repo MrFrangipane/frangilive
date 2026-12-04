@@ -1,4 +1,5 @@
 import io
+import math
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -20,6 +21,43 @@ class MatrixRoutingTest(unittest.TestCase):
             outputs=[AudioPort("output", "source:1", "source:2")],
         )]))
         self.process = SimpleNamespace(stdin=io.StringIO(), stdout=io.StringIO("OK\n" * 20))
+
+    def test_connection_levels_apply_to_both_channels_and_update(self):
+        source = AudioInstrument("source", outputs=[AudioPort("out", "source:1", "source:2")])
+        target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
+        patcher = Patcher(DeviceLibrary("test", [source, target]))
+        use_case = ManageConnectionsUseCase(self.system, patcher)
+        connection = AudioConnection(source, source.outputs[0], target, target.inputs[0], level_db=-6.0)
+        self.system._matrix = self.process
+        use_case.apply_connections([connection])
+        gain = 10 ** (-6.0 / 20)
+        self.assertEqual(self.process.stdin.getvalue(), f"MATRIX 0,0,{gain} 1,1,{gain}\n")
+        self.assertTrue(use_case.set_level("source", "out", "target", "in", 3.0))
+        self.assertEqual(patcher.connections[0].level_db, 3.0)
+        self.assertTrue(use_case.disconnect("source", "out", "target", "in"))
+
+    def test_invalid_level_does_not_change_patch(self):
+        source = AudioInstrument("source", outputs=[AudioPort("out", "source:1")])
+        target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1")])
+        patcher = Patcher(DeviceLibrary("test", [source, target]))
+        use_case = ManageConnectionsUseCase(self.system, patcher)
+        self.assertTrue(use_case.connect("source", "out", "target", "in"))
+        with self.assertRaises(ValueError):
+            use_case.set_level("source", "out", "target", "in", math.nan)
+        self.assertEqual(patcher.connections[0].level_db, 0.0)
+
+    def test_level_change_failure_keeps_previous_connection(self):
+        source = AudioInstrument("source", outputs=[AudioPort("out", "source:1")])
+        target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1")])
+        patcher = Patcher(DeviceLibrary("test", [source, target]))
+        use_case = ManageConnectionsUseCase(self.system, patcher)
+        use_case.connect("source", "out", "target", "in")
+        self.system._matrix = self.process
+        self.process.stdout = io.StringIO("ERR invalid command\n")
+        with self.assertRaises(RuntimeError):
+            use_case.set_level("source", "out", "target", "in", -6.0)
+        self.assertEqual(patcher.connections[0].level_db, 0.0)
+        self.assertEqual(self.system._levels[("source:1", "sink:1")], 0.0)
 
     def test_routes_are_queued_and_reference_counted(self):
         self.system.connect("source:1", "sink:1")

@@ -1,4 +1,5 @@
 import logging
+import math
 import re
 import subprocess
 import threading
@@ -26,6 +27,7 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
         self._sources = {}
         self._targets = {}
         self._routes = {}
+        self._levels = {}
         self._matrix = None
         self._wire_stop = threading.Event()
         self._wire_thread = None
@@ -52,19 +54,33 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
         if response != "OK":
             raise RuntimeError(f"JACK matrix command failed: {response or 'process exited'}")
 
-    def set_connections(self, routes: list[tuple[str, str]]) -> None:
-        counts = Counter(routes)
+    def set_connections(self, routes: list[tuple[str, str] | tuple[str, str, float]]) -> None:
+        counts = Counter()
+        levels = {}
+        for route in routes:
+            source, target = route[:2]
+            level = route[2] if len(route) == 3 else 0.0
+            if not math.isfinite(level) or level > 770.0:
+                raise ValueError("Level must be finite and produce a representable gain")
+            if (source, target) in levels and levels[source, target] != level:
+                raise ValueError("Overlapping matrix routes must have the same level")
+            levels[source, target] = level
+            counts[source, target] += 1
         if any(source not in self._sources or target not in self._targets for source, target in counts):
             raise ValueError("Unknown matrix source or target port")
         if self._matrix:
-            pairs = sorted((self._sources[source], self._targets[target]) for source, target in counts)
-            command = "MATRIX" + "".join(f" {source},{target}" for source, target in pairs) + "\n"
+            pairs = sorted((self._sources[source], self._targets[target], levels[source, target])
+                           for source, target in counts)
+            command = "MATRIX" + "".join(
+                f" {source},{target}" + (f",{0.0 if level < -900 else 10 ** (level / 20)}" if level else "")
+                for source, target, level in pairs) + "\n"
             self._matrix.stdin.write(command)
             self._matrix.stdin.flush()
             response = self._matrix.stdout.readline().strip()
             if response != "OK":
                 raise RuntimeError(f"JACK matrix command failed: {response or 'process exited'}")
         self._routes = dict(counts)
+        self._levels = levels
 
     def _wire_ports(self):
         missing = set()
@@ -179,7 +195,8 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             if self._matrix.stdout.readline().strip() != "OK":
                 raise RuntimeError("JACK matrix failed to start")
             self._wire_ports()
-            self.set_connections([route for route, count in self._routes.items() for _ in range(count)])
+            self.set_connections([(*route, self._levels[route]) for route, count in self._routes.items()
+                                  for _ in range(count)])
             self._wire_stop.clear()
             self._wire_thread = threading.Thread(target=self._wire_loop, daemon=True)
             self._wire_thread.start()
@@ -222,6 +239,8 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
         if not count and self._matrix:
             self._set_route(*route, True)
         self._routes[route] = count + 1
+        if not count:
+            self._levels[route] = 0.0
 
     def disconnect(self, source_port_name: str, target_port_name: str) -> None:
         route = (source_port_name, target_port_name)
@@ -230,6 +249,7 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             if self._matrix:
                 self._set_route(*route, False)
             del self._routes[route]
+            del self._levels[route]
         elif count > 1:
             self._routes[route] = count - 1
 

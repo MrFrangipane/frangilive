@@ -51,6 +51,7 @@ class TestCuePersistence(unittest.TestCase):
             source_port=self.inst_a.outputs[0],
             target_instrument=self.inst_b,
             target_port=self.inst_b.inputs[0],
+            level_db=-9.0,
         )
         cue1 = Cue(name="Intro", connections=[conn])
         cue2 = Cue(name="Chorus", connections=[])
@@ -65,6 +66,7 @@ class TestCuePersistence(unittest.TestCase):
         self.assertEqual(len(raw_data["cues"]), 2)
         self.assertEqual(raw_data["current_index"], 0)
         self.assertEqual(raw_data["cues"][0]["name"], "Intro")
+        self.assertEqual(raw_data["cues"][0]["connections"][0]["level_db"], -9.0)
 
         # Load back
         loaded_cue_list = repo.load_cues(self.library)

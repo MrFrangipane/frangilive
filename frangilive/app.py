@@ -69,6 +69,10 @@ class FrangiliveApp:
     def disconnect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
         return self.manage_connections.disconnect(source_name, source_port_name, target_name, target_port_name)
 
+    def set_connection_level(self, source_name: str, source_port_name: str, target_name: str,
+                             target_port_name: str, level_db: float) -> bool:
+        return self.manage_connections.set_level(source_name, source_port_name, target_name, target_port_name, level_db)
+
     def empty_patch(self) -> None:
         self.manage_cues.empty_patch()
 

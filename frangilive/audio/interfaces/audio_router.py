@@ -6,7 +6,7 @@ class AudioRouterGateway(ABC):
         pass
 
     @abstractmethod
-    def set_connections(self, routes: list[tuple[str, str]]) -> None:
+    def set_connections(self, routes: list[tuple[str, str] | tuple[str, str, float]]) -> None:
         pass
 
     @abstractmethod

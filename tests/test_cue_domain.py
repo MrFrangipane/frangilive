@@ -269,9 +269,12 @@ class TestCueDomainAndApplication(unittest.TestCase):
             "source_port": "Out1",
             "target_instrument": "EffectB",
             "target_port": "In1",
+            "level_db": 0.0,
         })
         rebuilt_snapshot = AudioConnectionSnapshot.from_dict(data)
         self.assertEqual(snapshot, rebuilt_snapshot)
+        legacy_data = {key: value for key, value in data.items() if key != "level_db"}
+        self.assertEqual(AudioConnectionSnapshot.from_dict(legacy_data), snapshot)
 
         # Reconstitution to domain connection
         restored_conn = AudioConnection.from_snapshot(rebuilt_snapshot, self.library)

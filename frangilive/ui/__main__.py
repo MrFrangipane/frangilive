@@ -63,6 +63,8 @@ if __name__ == "__main__":
     main_layout.addWidget(cue_widget, stretch=0)
 
     window = MainWindow()
+    if sys.platform != "linux":
+        window.resize(1024, 600)
     window.setCentralWidget(main_container)
     window.show()
 

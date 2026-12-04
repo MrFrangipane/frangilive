@@ -1,5 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
+import math
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -16,13 +17,15 @@ class AudioConnectionSnapshot:
     source_port: str
     target_instrument: str
     target_port: str
+    level_db: float = 0.0
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "source_instrument": self.source_instrument,
             "source_port": self.source_port,
             "target_instrument": self.target_instrument,
             "target_port": self.target_port,
+            "level_db": self.level_db,
         }
 
     @classmethod
@@ -32,6 +35,7 @@ class AudioConnectionSnapshot:
             source_port=data["source_port"],
             target_instrument=data["target_instrument"],
             target_port=data["target_port"],
+            level_db=data.get("level_db", 0.0),
         )
 
     def to_connection(self, library: DeviceLibrary) -> AudioConnection:
@@ -44,6 +48,11 @@ class AudioConnection:
     source_port: AudioPort
     target_instrument: AudioInstrument
     target_port: AudioPort
+    level_db: float = 0.0
+
+    def __post_init__(self):
+        if not math.isfinite(self.level_db) or self.level_db > 770.0:
+            raise ValueError("Level must be finite and produce a representable gain")
 
     def to_snapshot(self) -> AudioConnectionSnapshot:
         return AudioConnectionSnapshot(
@@ -51,6 +60,7 @@ class AudioConnection:
             source_port=self.source_port.name,
             target_instrument=self.target_instrument.name,
             target_port=self.target_port.name,
+            level_db=self.level_db,
         )
 
     @classmethod
@@ -72,4 +82,5 @@ class AudioConnection:
             source_port=src_port,
             target_instrument=tgt_inst,
             target_port=tgt_port,
+            level_db=snapshot.level_db,
         )
