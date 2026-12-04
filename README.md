@@ -58,7 +58,7 @@ The archive contains the application and native JACK matrix; Python, UV, a sourc
 1. Download `frangilive-linux-arm64.tar.gz` from the [latest release](https://github.com/MrFrangipane/frangilive/releases/latest), or run:
 
    ```bash
-   curl -fL -o frangilive-linux-arm64.tar.gz https://github.com/MrFrangipane/frangilive/releases/latest/download/frangilive-linux-arm64.tar.gz
+   curl -fL -o ~/Downloads/frangilive-linux-arm64.tar.gz https://github.com/MrFrangipane/frangilive/releases/latest/download/frangilive-linux-arm64.tar.gz
    ```
 
 2. From a writable directory in your graphical desktop session, extract and run it:
@@ -76,6 +76,19 @@ Remove the `frangilive-app` directory and download a new release.
 
 ```bash
 rm -rf -d frangilive-app
+```
+
+### Udpate and run script
+
+You can create a `~/update-and-run.sh` script with this content
+
+```bash
+#!/usr/bin/env bash
+rm -rf -d frangilive-app
+rm -f ~/Downloads/frangilive-linux-arm64.tar.gz
+curl -fL -o ~/Downloads/frangilive-linux-arm64.tar.gz https://github.com/MrFrangipane/frangilive/releases/latest/download/frangilive-linux-arm64.tar.gz
+tar -xzf ~/Downloads/frangilive-linux-arm64.tar.gz
+./frangilive-app/frangilive-app
 ```
 
 ### Download a GitHub Actions build
