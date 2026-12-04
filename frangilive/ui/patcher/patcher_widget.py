@@ -99,6 +99,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._level_slider.valueChanged.connect(self._set_selected_level)
         layout.addWidget(self._level_slider, 1, Qt.AlignHCenter)
         self._delete_wire_button = QPushButton("Delete wire")
+        self._delete_wire_button.setProperty("accent", 2)
         self._delete_wire_button.clicked.connect(self._delete_selected_connection)
         layout.addWidget(self._delete_wire_button)
         self._wire_inspector.show()

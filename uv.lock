@@ -166,7 +166,7 @@ requires-dist = [
     { name = "mido" },
     { name = "numpy" },
     { name = "pyside6", specifier = "==6.8.0.2" },
-    { name = "pyside6-helpers", git = "https://github.com/MrFrangipane/pyside6-helpers?branch=main" },
+    { name = "pyside6-helpers" },
     { name = "python-helpers", git = "https://github.com/MrFrangipane/python-helpers?branch=main" },
     { name = "python-rtmidi", marker = "sys_platform == 'linux'" },
     { name = "python-rtmidi", marker = "extra == 'pi'" },
@@ -590,12 +590,16 @@ wheels = [
 
 [[package]]
 name = "pyside6-helpers"
-version = "0.7.0"
-source = { git = "https://github.com/MrFrangipane/pyside6-helpers?branch=main#3306c37bc2a3eaa50e5c4a7a0f9f0b4beda1ea89" }
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dateparser" },
     { name = "jinja2" },
     { name = "pyside6" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/63/cb/a460e866791de5123f2170e505c5bf89ff7bb574c31eb8e28c7a5636afe5/pyside6_helpers-0.8.0.tar.gz", hash = "sha256:e20ffedd918c6ba0a3d6f4c05abe4aabc24b98775164ade44d7bd4c806fafaf8", size = 251660, upload-time = "2026-12-04T11:37:46.151Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/8a/e228022022df63eff0dbc8b0aabbf259a8227652e14a78c959b41d91e802/pyside6_helpers-0.8.0-py3-none-any.whl", hash = "sha256:89f9a6ecda6a72ac035ac290e9daff29dfc7898bf0c2d4c4c09b290643a68415", size = 558076, upload-time = "2026-12-04T11:37:44.726Z" },
 ]
 
 [[package]]

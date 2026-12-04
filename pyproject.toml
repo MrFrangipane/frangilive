@@ -13,7 +13,7 @@ dependencies = [
     "mido",
     "numpy",
     "pyside6-helpers",
-    "python-helpers",
+    "python-helpers==0.3.0",
     "JACK-Client; sys_platform == 'linux'",
     "jack_server; sys_platform == 'linux'",
     "python-rtmidi; sys_platform == 'linux'",
@@ -28,5 +28,4 @@ pi = [
 ]
 
 [tool.uv.sources]
-pyside6-helpers = { git = "https://github.com/MrFrangipane/pyside6-helpers", branch = "main" }
 python-helpers = { git = "https://github.com/MrFrangipane/python-helpers", branch = "main" }

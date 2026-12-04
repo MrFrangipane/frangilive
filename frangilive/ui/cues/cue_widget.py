@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QVBoxLayout,
-    QWidget,
+    QWidget, QGridLayout,
 )
 from frangilive.app import FrangiliveApp
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -44,7 +44,7 @@ class CueWidget(QWidget):
             self._patcher_widget.connectionChanged.connect(self.refresh_cues)
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
+        main_layout = QGridLayout(self)
         main_layout.setContentsMargins(8, 8, 8, 8)
         main_layout.setSpacing(8)
 
@@ -52,7 +52,7 @@ class CueWidget(QWidget):
         title_label = QLabel("CUES")
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_label.setStyleSheet("font-weight: bold; font-size: 14pt; padding: 4px;")
-        main_layout.addWidget(title_label)
+        main_layout.addWidget(title_label, 0, 0, 1, 6)
 
         # Cue List
         self._cue_list_widget = QListWidget(self)
@@ -75,49 +75,45 @@ class CueWidget(QWidget):
             }
         """)
         self._cue_list_widget.currentRowChanged.connect(self._on_list_row_selected)
-        main_layout.addWidget(self._cue_list_widget, stretch=1)
-
-        # Navigation buttons (First, Prev, Next)
-        nav_layout = QHBoxLayout()
-        nav_layout.setSpacing(4)
+        main_layout.addWidget(self._cue_list_widget, 1, 0, 1, 6)
 
         self._btn_first = QPushButton("|< First", self)
         self._btn_first.setMinimumHeight(44)
         self._btn_first.clicked.connect(self.go_to_first_cue)
-        nav_layout.addWidget(self._btn_first)
+        main_layout.addWidget(self._btn_first, 2, 0, 1, 2)
 
         self._btn_prev = QPushButton("< Prev", self)
         self._btn_prev.setMinimumHeight(44)
         self._btn_prev.clicked.connect(self.go_to_previous_cue)
-        nav_layout.addWidget(self._btn_prev)
+        main_layout.addWidget(self._btn_prev, 2, 2, 1, 2)
 
         self._btn_next = QPushButton("Next >", self)
         self._btn_next.setMinimumHeight(44)
         self._btn_next.clicked.connect(self.go_to_next_cue)
-        nav_layout.addWidget(self._btn_next)
-
-        main_layout.addLayout(nav_layout)
+        main_layout.addWidget(self._btn_next, 2, 4, 1, 2)
 
         # Action buttons
         self._btn_new = QPushButton("+ New Cue", self)
         self._btn_new.setMinimumHeight(44)
         self._btn_new.clicked.connect(self.create_new_cue)
-        main_layout.addWidget(self._btn_new)
+        main_layout.addWidget(self._btn_new, 3, 0, 1, 6)
 
         self._btn_save = ConfirmButton("Save Cue", confirm_text="Overwrite ?", parent=self)
         self._btn_save.setMinimumHeight(44)
         self._btn_save.clicked.connect(self.save_current_cue)
-        main_layout.addWidget(self._btn_save)
+        main_layout.addWidget(self._btn_save, 4, 0, 1, 3)
 
         self._btn_delete = ConfirmButton("Delete Cue", confirm_text="Delete ?", parent=self)
+        self._btn_delete.setProperty("accent", 2)
         self._btn_delete.setMinimumHeight(44)
         self._btn_delete.clicked.connect(self.delete_current_cue)
-        main_layout.addWidget(self._btn_delete)
+        main_layout.addWidget(self._btn_delete, 4, 3, 1, 3)
 
         self._btn_empty = ConfirmButton("Empty Patch", confirm_text="Clear ?", parent=self)
+        self._btn_empty.setProperty("accent", 2)
         self._btn_empty.setMinimumHeight(44)
         self._btn_empty.clicked.connect(self.empty_patch)
-        main_layout.addWidget(self._btn_empty)
+        main_layout.addWidget(self._btn_empty, 5, 0, 1, 6)
 
     def refresh_cues(self):
         """Updates cue list display and active selection."""
