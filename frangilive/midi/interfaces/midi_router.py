@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 
 class MidiRouterGateway(ABC):
-    """Routes MIDI between device ports. Routes are (source_pattern, target_pattern) pairs."""
+    """Routes MIDI between device ports. Routes are (source, target) plain-text patterns found in JACK MIDI port names."""
 
     def start(self) -> None:
         pass

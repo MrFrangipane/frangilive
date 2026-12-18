@@ -60,8 +60,8 @@ if __name__ == "__main__":
                     AudioPort("Track 8", "Digitakt:Track 8"),
                 ],
                 icon_name="digitakt.svg",
-                midi_inputs=[MidiPort("USB", "Digitakt")],
-                midi_outputs=[MidiPort("USB", "Digitakt")],
+                midi_inputs=[MidiPort("USB", "Elektron Digitakt MIDI")],
+                midi_outputs=[MidiPort("USB", "Elektron Digitakt MIDI")],
             ),
             AudioInstrument(
                 name="Syntakt",
@@ -81,8 +81,8 @@ if __name__ == "__main__":
                     AudioPort("Track 12", "Syntakt:Track 12"),
                 ],
                 icon_name="syntakt.svg",
-                midi_inputs=[MidiPort("USB", "Syntakt")],
-                midi_outputs=[MidiPort("USB", "Syntakt")],
+                midi_inputs=[MidiPort("USB", "Elektron Syntakt MIDI")],
+                midi_outputs=[MidiPort("USB", "Elektron Syntakt MIDI")],
             ),
             AudioInstrument(
                 name="Digitone",
@@ -94,8 +94,8 @@ if __name__ == "__main__":
                     AudioPort("Track 4", "Digitone:Track 4 L", "Digitone:Track 4 R"),
                 ],
                 icon_name="digitone.svg",
-                midi_inputs=[MidiPort("USB", "Digitone")],
-                midi_outputs=[MidiPort("USB", "Digitone")],
+                midi_inputs=[MidiPort("USB", "Elektron Digitone MIDI")],
+                midi_outputs=[MidiPort("USB", "Elektron Digitone MIDI")],
             ),
             AudioInstrument(
                 name="Time Factor",

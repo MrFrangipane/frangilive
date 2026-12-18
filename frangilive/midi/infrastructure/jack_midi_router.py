@@ -1,5 +1,5 @@
 import logging
-import subprocess
+import re
 import threading
 
 try:
@@ -14,16 +14,16 @@ _logger = logging.getLogger(__name__)
 
 class JackMidiRouter(MidiRouterGateway):
     """
-    Connects JACK MIDI ports matching each route's regex patterns.
-    USB MIDI devices are exposed to JACK by the a2jmidid bridge; their port names carry
-    ALSA client numbers, hence the pattern matching. A worker thread reconciles routes
-    every second so that devices plugged in later get connected.
+    Connects the JACK MIDI ports whose name contains each route's patterns (plain text,
+    e.g. "Elektron Digitone MIDI"). A worker thread reconciles routes every second
+    so that devices plugged in later get connected.
     """
 
     def __init__(self):
         self._client = None
         self._routes: list[tuple[str, str]] = []
         self._made: set[tuple[str, str]] = set()
+        self._ambiguous: dict[tuple[str, bool], list[str]] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
@@ -31,11 +31,6 @@ class JackMidiRouter(MidiRouterGateway):
     def start(self) -> None:
         if jack is None:
             raise ImportError("jack-client package is required for JackMidiRouter")
-        for args in (["--ehw"], ["--start"]):
-            try:
-                subprocess.check_output(["a2j_control", *args], stderr=subprocess.STDOUT)
-            except Exception as e:
-                _logger.warning("a2j_control %s failed: %s", " ".join(args), e)
         self._client = jack.Client("Frangilive MIDI")
         self._client.activate()
         self._stop.clear()
@@ -52,6 +47,7 @@ class JackMidiRouter(MidiRouterGateway):
             self._client.close()
             self._client = None
         self._made.clear()
+        self._ambiguous.clear()
 
     def set_connections(self, routes: list[tuple[str, str]]) -> None:
         with self._lock:
@@ -64,10 +60,20 @@ class JackMidiRouter(MidiRouterGateway):
 
     def _find_port(self, pattern: str, is_output: bool):
         try:
-            ports = self._client.get_ports(pattern, is_midi=True, is_output=is_output, is_input=not is_output)
+            ports = self._client.get_ports(re.escape(pattern), is_midi=True,
+                                           is_output=is_output, is_input=not is_output)
         except jack.JackError:
             return None
-        return ports[0].name if ports else None
+        names = [port.name for port in ports]
+        key = (pattern, is_output)
+        if len(names) > 1:
+            if self._ambiguous.get(key) != names:
+                _logger.warning("MIDI pattern '%s' matches %d %s ports, using '%s': %s",
+                                pattern, len(names), "output" if is_output else "input", names[0], names)
+            self._ambiguous[key] = names
+        else:
+            self._ambiguous.pop(key, None)
+        return names[0] if names else None
 
     def _reconcile(self):
         with self._lock:

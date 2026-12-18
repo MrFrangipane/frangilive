@@ -7,7 +7,6 @@ from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
-from frangilive.midi.interfaces.midi import MidiGateway
 from frangilive.midi.interfaces.midi_router import MidiRouterGateway
 from frangilive.midi.infrastructure.mock_midi_router import MockMidiRouter
 
@@ -15,7 +14,6 @@ from frangilive.patcher.application.manage_connections import ManageConnectionsU
 from frangilive.patcher.application.manage_midi_connections import ManageMidiConnectionsUseCase
 from frangilive.cues.application.manage_cues import ManageCuesUseCase
 from frangilive.audio.application.manage_audio_engine import ManageAudioEngineUseCase
-from frangilive.midi.application.forward_midi import ForwardMidiUseCase
 
 
 class FrangiliveApp:
@@ -24,7 +22,6 @@ class FrangiliveApp:
             device_repo: DeviceRepository,
             audio_router: AudioRouterGateway,
             audio_engine: AudioEngineGateway,
-            midi_gateway: MidiGateway,
             cue_repo: CueRepository | None = None,
             auto_save_cues_on_exit: bool = True,
             midi_router: MidiRouterGateway | None = None,
@@ -43,7 +40,6 @@ class FrangiliveApp:
         self.manage_connections = ManageConnectionsUseCase(audio_router, self.patcher)
         self.manage_cues = ManageCuesUseCase(self.cue_list, self.manage_connections, self.patcher)
         self.manage_engine = ManageAudioEngineUseCase(audio_engine)
-        self.forward_midi = ForwardMidiUseCase(midi_gateway)
         self.manage_midi_connections = ManageMidiConnectionsUseCase(self.midi_router, self.midi_patcher)
 
         if self.cue_list.current_cue is not None:

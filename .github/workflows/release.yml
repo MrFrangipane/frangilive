@@ -49,8 +49,7 @@ jobs:
         shell: bash
         run: |
           args=(--noconfirm --clean --onedir --contents-directory . --name frangilive-app
-                --collect-data frangilive.resources --collect-all pyside6helpers
-                --hidden-import mido.backends.rtmidi)
+                --collect-data frangilive.resources --collect-all pyside6helpers)
           if [ "$RUNNER_OS" = Linux ]; then
             args+=(--add-binary 'native/jack-matrix:native')
           fi

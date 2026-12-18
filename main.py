@@ -1,15 +1,19 @@
 import sys
 import logging
+import threading
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.app import FrangiliveApp
 
 if sys.platform == "linux":
     from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
+    from frangilive.midi.infrastructure.jack_midi_router import JackMidiRouter
     audio_system = JackAudioSystem()
+    midi_router = JackMidiRouter()
 else:
     from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
+    from frangilive.midi.infrastructure.mock_midi_router import MockMidiRouter
     audio_system = MockAudioSystem()
+    midi_router = MockMidiRouter()
 
 logging.basicConfig(level=logging.INFO)
 
@@ -17,7 +21,8 @@ app = FrangiliveApp(
     device_repo=JsonDeviceRepository(),
     audio_router=audio_system,
     audio_engine=audio_system,
-    midi_gateway=MidoMidiGateway()
+    midi_router=midi_router,
+    auto_save_cues_on_exit=False,
 )
 
 #
@@ -51,13 +56,12 @@ app.connect("Time Factor", "Main LR", "Main LR", "Main LR")
 #
 # MIDI
 #
-print("Starting MIDI forwarding...")
-print("Press Ctrl-C to exit")
+app.midi_router.start()
+app.connect_midi("Digitakt", "USB", "Syntakt", "USB")
+app.connect_midi("Digitakt", "USB", "Digitone", "USB")
 
-app.forward_midi.execute(
-    input_prefix="Elektron Digitakt:Elektron Digitakt MIDI",
-    output_prefixes=[
-        "Elektron Syntakt:Elektron Syntakt MIDI",
-        "Elektron Digitone:Elektron Digitone MIDI"
-    ]
-)
+print("Press Ctrl-C to exit")
+try:
+    threading.Event().wait()
+except KeyboardInterrupt:
+    app.midi_router.stop()

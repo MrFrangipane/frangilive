@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QApplication
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.ui.cues.cue_widget import CueWidget
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
@@ -26,7 +25,6 @@ class TestCueUI(unittest.TestCase):
             device_repo=JsonDeviceRepository(),
             audio_router=self.mock_audio,
             audio_engine=self.mock_audio,
-            midi_gateway=MidoMidiGateway(),
             auto_save_cues_on_exit=False,
         )
         self.patcher_widget = PatcherWidget(app=self.app)

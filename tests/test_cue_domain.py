@@ -5,7 +5,6 @@ from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.patcher.domain.audio_connection import AudioConnection, AudioConnectionSnapshot
 from frangilive.cues.domain.cue import Cue, CueSnapshot
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
@@ -226,7 +225,6 @@ class TestCueDomainAndApplication(unittest.TestCase):
             device_repo=JsonDeviceRepository(),
             audio_router=MockAudioSystem(),
             audio_engine=MockAudioSystem(),
-            midi_gateway=MidoMidiGateway(),
             auto_save_cues_on_exit=False,
         )
 

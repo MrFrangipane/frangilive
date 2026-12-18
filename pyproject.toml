@@ -10,13 +10,11 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "dataclasses-json",
-    "mido",
     "numpy",
     "pyside6-helpers",
     "python-helpers==0.3.0",
     "JACK-Client; sys_platform == 'linux'",
     "jack_server; sys_platform == 'linux'",
-    "python-rtmidi; sys_platform == 'linux'",
     "pyside6==6.8.0.2",
 ]
 
@@ -24,7 +22,6 @@ dependencies = [
 pi = [
     "JACK-Client",
     "jack_server",
-    "python-rtmidi",
 ]
 
 [tool.uv.sources]

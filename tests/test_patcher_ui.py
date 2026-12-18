@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QApplication
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -29,7 +28,6 @@ class TestPatcherUI(unittest.TestCase):
             device_repo=JsonDeviceRepository(),
             audio_router=self.mock_audio,
             audio_engine=self.mock_audio,
-            midi_gateway=MidoMidiGateway(),
             auto_save_cues_on_exit=False,
         )
         self.widget = PatcherWidget(app=self.app)

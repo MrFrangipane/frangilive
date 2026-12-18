@@ -6,7 +6,6 @@ from pyside6helpers.main_window import MainWindow
 from pyside6helpers import css
 
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.app import FrangiliveApp
 
 if sys.platform == "linux":
@@ -32,7 +31,6 @@ if __name__ == "__main__":
         device_repo=JsonDeviceRepository(),
         audio_router=audio_system,
         audio_engine=audio_system,
-        midi_gateway=MidoMidiGateway(),
         midi_router=midi_router,
     )
 

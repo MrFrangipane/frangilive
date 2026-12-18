@@ -10,7 +10,7 @@ Use **64-bit Raspberry Pi OS Bookworm or newer** with a graphical desktop and In
 
 ```bash
 sudo apt update
-sudo apt install jackd2 a2jmidid alsa-utils dbus-user-session libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 curl unzip
+sudo apt install jackd2 alsa-utils dbus-user-session libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 curl unzip
 ```
 
 During JACK installation, follow the realtime-priority prompt if offered. If you enable realtime scheduling, log out and back in so the audio group permissions take effect. Connect your audio and MIDI devices. The app currently searches for an ALSA audio interface containing **Fireface** in its name; check that it appears with:
@@ -99,4 +99,4 @@ Open [Actions](https://github.com/MrFrangipane/frangilive/actions), select a suc
 
 Drag between devices in the patcher to create connections. Use the **CUES** sidebar to create and save cues, select a cue, or move between cues during a performance. The app wires configured device ports through its JACK matrix and retries when ports appear.
 
-Use the **Audio** / **MIDI** buttons at the top to switch context. The MIDI context patches USB MIDI ports between devices the same way (no cues, no cable properties): devices without USB MIDI are greyed out. MIDI connections are saved in `cues.json` as soon as they change. USB MIDI devices reach JACK through the `a2jmidid` bridge, which the app enables at startup (`a2j_control --ehw --start`); device ports are matched by name and connected when they appear.
+Use the **Audio** / **MIDI** buttons at the top to switch context. The MIDI context patches USB MIDI ports between devices the same way (no cues, no cable properties): devices without USB MIDI are greyed out. MIDI connections are saved in `cues.json` as soon as they change. Device ports are found by a text pattern contained in their JACK MIDI port name (e.g. `Elektron Digitakt MIDI`, see `jack_lsp`) and connected when they appear; a warning is logged if a pattern matches several ports.

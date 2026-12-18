@@ -11,7 +11,6 @@ from PySide6.QtWidgets import QApplication
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.midi.infrastructure.mido_midi_gateway import MidoMidiGateway
 from frangilive.patcher.domain.patcher import Patcher
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from scripts.generate_icons import (
@@ -44,7 +43,6 @@ class TestIconRendering(unittest.TestCase):
             device_repo=self.device_repo,
             audio_router=self.mock_audio,
             audio_engine=self.mock_audio,
-            midi_gateway=MidoMidiGateway(),
             auto_save_cues_on_exit=False,
         )
 
