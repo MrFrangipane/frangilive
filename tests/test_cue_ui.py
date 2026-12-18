@@ -11,7 +11,7 @@ from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPa
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, MIDI_EDITOR, CueEditorWidget
-from frangilive.ui.cues.cue_widget import BODY_ROLE, LIVE_ROLE, MARK_ROLE, STANDBY_ROLE, CueWidget
+from frangilive.ui.cues.cue_widget import BODY_ROLE, HOLD_ROLE, LIVE_ROLE, MARK_ROLE, STANDBY_ROLE, CueWidget
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
@@ -185,6 +185,48 @@ class TestCueUI(_Base):
             self.assertEqual(self.app.cue_list.live_index, expected)
             QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
             self.assertEqual(self.app.cue_list.live_index, expected)
+
+    def _row_center(self, row):
+        list_widget = self.cue_widget._cue_list_widget
+        return list_widget.visualItemRect(list_widget.item(row)).center()
+
+    def test_long_press_on_a_row_fires_it(self):
+        for name in ("A", "B", "C"):
+            self.app.cue_list.add_cue(Cue(name))
+        self.cue_widget.show()
+        self.cue_widget.refresh_cues()
+        self.cue_widget.long_press_animation.setDuration(50)
+        live = []
+        self.cue_widget.cueChanged.connect(live.append)
+        viewport = self.cue_widget._cue_list_widget.viewport()
+
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(2))
+        self.assertEqual(self.app.cue_list.standby_index, 2)  # The tap itself only moves standby
+        self.assertIsNone(self.app.cue_list.live_index)
+        QTest.qWait(150)
+        self.assertEqual(self.app.cue_list.live_index, 2)
+        self.assertEqual(live, [2])
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(2))
+        self.assertEqual(self.app.cue_list.live_index, 2)
+        self.assertFalse(self.rows()[2].data(HOLD_ROLE))
+
+    def test_short_tap_or_drag_does_not_fire(self):
+        for name in ("A", "B"):
+            self.app.cue_list.add_cue(Cue(name))
+        self.cue_widget.show()
+        self.cue_widget.refresh_cues()
+        self.cue_widget.long_press_animation.setDuration(100)
+        viewport = self.cue_widget._cue_list_widget.viewport()
+
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(1))
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(1))
+        QTest.qWait(200)
+        self.assertIsNone(self.app.cue_list.live_index)
+
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(0))
+        QTest.mouseMove(viewport, self._row_center(1))
+        QTest.qWait(200)
+        self.assertIsNone(self.app.cue_list.live_index)
 
     def test_save_captures_selected_keys_into_live_cue(self):
         self.cue_widget.create_new_cue([PATCH_KEY])

@@ -13,7 +13,7 @@ if __name__ == "__main__":
         name="Frangilive",
         audio_instruments=[
             AudioInstrument(
-                name="Microphone",
+                name="Mic",
                 outputs=[
                     AudioPort("Out", "system:capture_1"),
                 ],

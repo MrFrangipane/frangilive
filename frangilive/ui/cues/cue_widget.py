@@ -1,6 +1,7 @@
-from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -28,12 +29,15 @@ LIVE_ROLE = Qt.ItemDataRole.UserRole + 1
 STANDBY_ROLE = Qt.ItemDataRole.UserRole + 2
 MARK_ROLE = Qt.ItemDataRole.UserRole + 3  # '▶●': drawn in its own column, so cue titles line up
 BODY_ROLE = Qt.ItemDataRole.UserRole + 4  # '3. Verse  🔌12  ♩128'
+HOLD_ROLE = Qt.ItemDataRole.UserRole + 5  # Long press progress, 0 to 1
+LONG_PRESS_MS = 1000  # Holding a row this long fires it
 _MARK_WIDTH = 26
 _ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
 
 _LIVE_FILL = QColor("#2F5D3A")
 _STANDBY_OUTLINE = QColor("#61AFEF")
 _TEXT = QColor("#DCDFE4")
+_HOLD_FILL = QColor(97, 175, 239, 90)
 
 
 class _CueRowDelegate(QStyledItemDelegate):
@@ -47,6 +51,11 @@ class _CueRowDelegate(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(_LIVE_FILL)
             painter.drawRoundedRect(rect, 4, 4)
+        hold = index.data(HOLD_ROLE) or 0.0
+        if hold > 0:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_HOLD_FILL)
+            painter.drawRoundedRect(QRect(rect.left(), rect.top(), round(rect.width() * hold), rect.height()), 4, 4)
         if index.data(STANDBY_ROLE):
             painter.setPen(QPen(_STANDBY_OUTLINE, 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -76,7 +85,8 @@ class CueWidget(QWidget):
     Touch-friendly cue sidebar for playback, always visible.
 
     The live cue (▶, filled) is what plays; the standby cue (outlined) is what GO fires. Tapping a row
-    moves standby only. "●" marks the live cue when what plays differs from it.
+    moves standby only; holding a row for a second fires it. "●" marks the live cue when what plays differs
+    from it.
 
     Edit mode adds Save / New (with toggles choosing what to capture), Delete and Empty Patch.
     Show mode leaves GO, Previous and standby selection only.
@@ -100,6 +110,15 @@ class CueWidget(QWidget):
         self._edit_mode = True
         self._capture_mode: str | None = None  # "save" or "new" while the capture panel is open
         self._capture_buttons: list[tuple[StateKey, QPushButton]] = []
+        self._hold_row = -1
+        self._hold_origin = QPoint()
+
+        self.long_press_animation = QVariantAnimation(self)
+        self.long_press_animation.setStartValue(0.0)
+        self.long_press_animation.setEndValue(1.0)
+        self.long_press_animation.setDuration(LONG_PRESS_MS)
+        self.long_press_animation.valueChanged.connect(self._on_hold_progress)
+        self.long_press_animation.finished.connect(self._on_hold_finished)
 
         self.setMinimumWidth(240)
         self.setMaximumWidth(320)
@@ -135,6 +154,7 @@ class CueWidget(QWidget):
         self._cue_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._cue_list_widget.setMinimumHeight(2 * _ROW_HEIGHT + 12)
         self._cue_list_widget.currentRowChanged.connect(self._on_list_row_selected)
+        self._cue_list_widget.viewport().installEventFilter(self)
         layout.addWidget(self._cue_list_widget, 1)
 
         self._next_label = QLabel()
@@ -277,6 +297,51 @@ class CueWidget(QWidget):
             self.select_cue(row)
 
     # -------------------------------------------------------------------------
+    # Long press: fires the held row
+    # -------------------------------------------------------------------------
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._cue_list_widget.viewport():
+            kind = event.type()
+            if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                self._start_hold(event.position().toPoint())
+            elif kind == QEvent.Type.MouseMove and self._hold_row >= 0:
+                if (event.position().toPoint() - self._hold_origin).manhattanLength()                         > QApplication.startDragDistance():
+                    self._cancel_hold()  # Scrolling, not holding
+            elif kind in (QEvent.Type.MouseButtonRelease, QEvent.Type.Leave):
+                self._cancel_hold()
+        return super().eventFilter(watched, event)
+
+    def _start_hold(self, pos: QPoint) -> None:
+        self._cancel_hold()
+        row = self._cue_list_widget.indexAt(pos).row()
+        if row < 0:
+            return
+        self._hold_row = row
+        self._hold_origin = pos
+        self.long_press_animation.start()
+
+    def _cancel_hold(self) -> None:
+        self.long_press_animation.stop()
+        self._set_hold_progress(0.0)
+        self._hold_row = -1
+
+    def _on_hold_progress(self, value: float) -> None:
+        if self._hold_row >= 0:
+            self._set_hold_progress(value)
+
+    def _set_hold_progress(self, value: float) -> None:
+        item = self._cue_list_widget.item(self._hold_row) if self._hold_row >= 0 else None
+        if item is not None:
+            item.setData(HOLD_ROLE, value)
+
+    def _on_hold_finished(self) -> None:
+        row = self._hold_row
+        self._cancel_hold()
+        if 0 <= row < len(self._app.cue_list):
+            self.go_to_cue(row)
+
+    # -------------------------------------------------------------------------
     # Playback
     # -------------------------------------------------------------------------
 
@@ -290,6 +355,12 @@ class CueWidget(QWidget):
         """GO: fires the standby cue."""
         if self._app.go() is not None:
             self._after_live_change()
+
+    def go_to_cue(self, index: int):
+        """Fires the given cue: makes it standby, then GO."""
+        if self._app.cue_list.standby_index != index and self._app.select_cue(index) is None:
+            return
+        self.go()
 
     def go_to_first_cue(self):
         if self._app.go_to_first_cue() is not None:
