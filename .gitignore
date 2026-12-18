@@ -11,3 +11,7 @@ cues.json
 frangilive/resources/icons
 frangilive/resources/devices.json
 ai-*
+native/jack-matrix
+native/midi-clock
+native/test-matrix
+native/test-midi-clock

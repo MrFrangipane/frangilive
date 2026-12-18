@@ -40,7 +40,7 @@ jobs:
         run: |
           uv run --no-sync python -m scripts.make_device_library
           uv run --no-sync python -m scripts.generate_icons
-      - name: Build and test JACK matrix
+      - name: Build and test native JACK clients
         if: runner.os == 'Linux'
         run: |
           make -C native
@@ -51,13 +51,14 @@ jobs:
           args=(--noconfirm --clean --onedir --contents-directory . --name frangilive-app
                 --collect-data frangilive.resources --collect-all pyside6helpers)
           if [ "$RUNNER_OS" = Linux ]; then
-            args+=(--add-binary 'native/jack-matrix:native')
+            args+=(--add-binary 'native/jack-matrix:native' --add-binary 'native/midi-clock:native')
           fi
           uv run --no-sync pyinstaller "${args[@]}" frangilive/ui/__main__.py
           test -f dist/frangilive-app/frangilive/resources/devices.json
           test -f dist/frangilive-app/frangilive/resources/icons/digitakt.svg
           if [ "$RUNNER_OS" = Linux ]; then
             test -x dist/frangilive-app/native/jack-matrix
+            test -x dist/frangilive-app/native/midi-clock
           fi
       - name: Archive Unix build
         if: runner.os != 'Windows'

@@ -10,14 +10,14 @@ from frangilive.app import FrangiliveApp
 
 if sys.platform == "linux":
     from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
-    from frangilive.midi.infrastructure.jack_midi_router import JackMidiRouter
+    from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock
     audio_system = JackAudioSystem()
-    midi_router = JackMidiRouter()
+    midi_clock = JackMidiClock()
 else:
     from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-    from frangilive.midi.infrastructure.mock_midi_router import MockMidiRouter
+    from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
     audio_system = MockAudioSystem()
-    midi_router = MockMidiRouter()
+    midi_clock = MockMidiClock()
 
 from frangilive.ui.main_widget import MainWidget
 
@@ -31,7 +31,7 @@ if __name__ == "__main__":
         device_repo=JsonDeviceRepository(),
         audio_router=audio_system,
         audio_engine=audio_system,
-        midi_router=midi_router,
+        midi_clock=midi_clock,
     )
 
     # Start the audio engine
@@ -44,7 +44,7 @@ if __name__ == "__main__":
     frangilive_app.manage_connections.clear_all_connections()
     if frangilive_app.cue_list.current_cue is not None:
         frangilive_app.manage_connections.apply_connections(frangilive_app.cue_list.current_cue.connections)
-    frangilive_app.midi_router.start()
+    frangilive_app.midi_clock_gateway.start()
 
     #
     # Ui

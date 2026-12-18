@@ -405,84 +405,86 @@ class PatcherPainterMixin:
         """Draws each audio instrument node with title, icon, and status highlights."""
         for instrument in self._device_library.audio_instruments:
             rect = node_rects.get(instrument.name)
-            if not rect:
-                continue
+            if rect:
+                self._draw_device_node(painter, instrument, rect)
 
-            is_pressed = self._press_device == instrument and not self._is_dragging
-            is_drag_source = self._is_dragging and self._drag_source_device == instrument
-            is_hover_target = self._is_dragging and self._hover_target_device == instrument
-            is_invalid_hover_target = (
-                self._is_dragging
-                and getattr(self, "_hover_invalid_target_device", None) == instrument
+    def _draw_device_node(self, painter: QPainter, instrument, rect: QRectF):
+        """Draws one instrument node with title, icon, and status highlights."""
+        is_pressed = self._press_device == instrument and not self._is_dragging
+        is_drag_source = self._is_dragging and self._drag_source_device == instrument
+        is_hover_target = self._is_dragging and self._hover_target_device == instrument
+        is_invalid_hover_target = (
+            self._is_dragging
+            and getattr(self, "_hover_invalid_target_device", None) == instrument
+        )
+        has_connections = any(
+            c.source_instrument == instrument or c.target_instrument == instrument
+            for c in self._patcher.connections
+        )
+
+        bg_color = QColor(self._config.node_background_color)
+        border_color = QColor(self._config.node_border_color)
+        border_width = self._config.node_border_width
+
+        if is_hover_target:
+            border_color = QColor(self._config.node_hover_border_color)
+            border_width = self._config.node_hover_border_width
+            bg_color = QColor(self._config.node_hover_background_color)
+        elif is_invalid_hover_target:
+            border_color = QColor(self._config.node_invalid_hover_border_color)
+            border_width = self._config.node_invalid_hover_border_width
+            bg_color = QColor(self._config.node_invalid_hover_background_color)
+        elif is_drag_source:
+            border_color = QColor(self._config.node_drag_border_color)
+            border_width = self._config.node_drag_border_width
+            bg_color = QColor(self._config.node_drag_background_color)
+        elif is_pressed:
+            border_color = QColor(self._config.node_pressed_border_color)
+            border_width = self._config.node_pressed_border_width
+            bg_color = QColor(self._config.node_pressed_background_color)
+        elif has_connections:
+            border_color = QColor(self._config.node_connected_border_color)
+            border_width = self._config.node_connected_border_width
+
+        painter.setOpacity(1.0 if self._is_device_enabled(instrument) else self._config.node_disabled_opacity)
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(QBrush(bg_color))
+        painter.drawPath(node_shape(rect))
+
+        painter.setPen(
+            QColor(
+                self._config.node_active_text_color
+                if is_drag_source or is_hover_target or is_invalid_hover_target
+                else self._config.node_text_color
             )
-            has_connections = any(
-                c.source_instrument == instrument or c.target_instrument == instrument
-                for c in self._patcher.connections
+        )
+        font = QFont(self.font())
+        font.setBold(True)
+        font.setPointSize(self._config.node_name_font_size)
+        painter.setFont(font)
+
+        icon = self._icons.get(instrument.name)
+        name_rect = QRectF(
+            rect.x() + self._config.node_name_rect_x_padding,
+            rect.y() + self._config.node_name_rect_y_padding,
+            rect.width() - (2 * self._config.node_name_rect_x_padding),
+            self._config.node_name_rect_height,
+        )
+        painter.drawText(name_rect, Qt.AlignCenter, instrument.name)
+
+        if icon:
+            icon_size = self._config.node_icon_size * self._config.node_icon_scale
+            icon_rect = QRectF(
+                rect.x() + (rect.width() - icon_size) / 2.0,
+                name_rect.bottom() + self._config.node_icon_padding,
+                icon_size,
+                icon_size,
             )
+            if isinstance(icon, QSvgRenderer):
+                icon.render(painter, icon_rect)
+            elif isinstance(icon, QImage):
+                painter.drawImage(icon_rect, icon)
+            elif hasattr(icon, "render"):
+                icon.render(painter, icon_rect)
 
-            bg_color = QColor(self._config.node_background_color)
-            border_color = QColor(self._config.node_border_color)
-            border_width = self._config.node_border_width
-
-            if is_hover_target:
-                border_color = QColor(self._config.node_hover_border_color)
-                border_width = self._config.node_hover_border_width
-                bg_color = QColor(self._config.node_hover_background_color)
-            elif is_invalid_hover_target:
-                border_color = QColor(self._config.node_invalid_hover_border_color)
-                border_width = self._config.node_invalid_hover_border_width
-                bg_color = QColor(self._config.node_invalid_hover_background_color)
-            elif is_drag_source:
-                border_color = QColor(self._config.node_drag_border_color)
-                border_width = self._config.node_drag_border_width
-                bg_color = QColor(self._config.node_drag_background_color)
-            elif is_pressed:
-                border_color = QColor(self._config.node_pressed_border_color)
-                border_width = self._config.node_pressed_border_width
-                bg_color = QColor(self._config.node_pressed_background_color)
-            elif has_connections:
-                border_color = QColor(self._config.node_connected_border_color)
-                border_width = self._config.node_connected_border_width
-
-            painter.setOpacity(1.0 if self._is_device_enabled(instrument) else self._config.node_disabled_opacity)
-            painter.setPen(QPen(border_color, border_width))
-            painter.setBrush(QBrush(bg_color))
-            painter.drawPath(node_shape(rect))
-
-            painter.setPen(
-                QColor(
-                    self._config.node_active_text_color
-                    if is_drag_source or is_hover_target or is_invalid_hover_target
-                    else self._config.node_text_color
-                )
-            )
-            font = QFont(self.font())
-            font.setBold(True)
-            font.setPointSize(self._config.node_name_font_size)
-            painter.setFont(font)
-
-            icon = self._icons.get(instrument.name)
-            name_rect = QRectF(
-                rect.x() + self._config.node_name_rect_x_padding,
-                rect.y() + self._config.node_name_rect_y_padding,
-                rect.width() - (2 * self._config.node_name_rect_x_padding),
-                self._config.node_name_rect_height,
-            )
-            painter.drawText(name_rect, Qt.AlignCenter, instrument.name)
-
-            if icon:
-                icon_size = self._config.node_icon_size * self._config.node_icon_scale
-                icon_rect = QRectF(
-                    rect.x() + (rect.width() - icon_size) / 2.0,
-                    name_rect.bottom() + self._config.node_icon_padding,
-                    icon_size,
-                    icon_size,
-                )
-                if isinstance(icon, QSvgRenderer):
-                    icon.render(painter, icon_rect)
-                elif isinstance(icon, QImage):
-                    painter.drawImage(icon_rect, icon)
-                elif hasattr(icon, "render"):
-                    icon.render(painter, icon_rect)
-
-            painter.setOpacity(1.0)
+        painter.setOpacity(1.0)

@@ -4,8 +4,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class MidiPort:
     """
-    A USB MIDI port. `pattern` is plain text found in the JACK MIDI port name,
-    e.g. "Elektron Digitakt MIDI" (regex characters are escaped by the router).
+    A device MIDI input. `pattern` is plain text found in the JACK MIDI port name, where `*`
+    matches any characters, e.g. "Elektron Digitakt MIDI" or "Fireface*Port 1".
     """
     name: str
     pattern: str

@@ -61,7 +61,6 @@ if __name__ == "__main__":
                 ],
                 icon_name="digitakt.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Digitakt MIDI")],
-                midi_outputs=[MidiPort("USB", "Elektron Digitakt MIDI")],
             ),
             AudioInstrument(
                 name="Syntakt",
@@ -82,7 +81,6 @@ if __name__ == "__main__":
                 ],
                 icon_name="syntakt.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Syntakt MIDI")],
-                midi_outputs=[MidiPort("USB", "Elektron Syntakt MIDI")],
             ),
             AudioInstrument(
                 name="Digitone",
@@ -95,7 +93,6 @@ if __name__ == "__main__":
                 ],
                 icon_name="digitone.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Digitone MIDI")],
-                midi_outputs=[MidiPort("USB", "Elektron Digitone MIDI")],
             ),
             AudioInstrument(
                 name="Time Factor",
@@ -105,7 +102,9 @@ if __name__ == "__main__":
                 outputs=[
                     AudioPort("Main LR", "system:capture_7", "system:capture_8")
                 ],
-                icon_name="time_factor.svg"
+                icon_name="time_factor.svg",
+                # Fireface MIDI DIN output 1 is wired to the Time Factor MIDI DIN input
+                midi_inputs=[MidiPort("DIN", "Fireface*Port 1")],
             ),
             AudioInstrument(
                 name="Big Sky",
@@ -115,7 +114,9 @@ if __name__ == "__main__":
                 outputs=[
                     AudioPort("Main LR", "system:capture_5", "system:capture_6")
                 ],
-                icon_name="big_sky.svg"
+                icon_name="big_sky.svg",
+                # Fireface MIDI DIN output 2 is wired to the Big Sky MIDI DIN input
+                midi_inputs=[MidiPort("DIN", "Fireface*Port 2")],
             )
         ]
     )

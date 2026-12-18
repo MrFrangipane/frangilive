@@ -7,13 +7,13 @@ from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
-from frangilive.midi.interfaces.midi_router import MidiRouterGateway
-from frangilive.midi.infrastructure.mock_midi_router import MockMidiRouter
+from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
+from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
-from frangilive.patcher.application.manage_midi_connections import ManageMidiConnectionsUseCase
 from frangilive.cues.application.manage_cues import ManageCuesUseCase
 from frangilive.audio.application.manage_audio_engine import ManageAudioEngineUseCase
+from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 
 
 class FrangiliveApp:
@@ -24,14 +24,13 @@ class FrangiliveApp:
             audio_engine: AudioEngineGateway,
             cue_repo: CueRepository | None = None,
             auto_save_cues_on_exit: bool = True,
-            midi_router: MidiRouterGateway | None = None,
+            midi_clock: MidiClockGateway | None = None,
     ):
         self.device_repo = device_repo
         self.device_library = self.device_repo.load_library()
         audio_router.configure_ports(self.device_library)
         self.patcher = Patcher(device_library=self.device_library)
-        self.midi_patcher = Patcher(device_library=self.device_library)
-        self.midi_router = midi_router if midi_router is not None else MockMidiRouter()
+        self.midi_clock_gateway = midi_clock if midi_clock is not None else MockMidiClock()
         self.cue_repo = cue_repo if cue_repo is not None else JsonCueRepository()
 
         loaded_cues = self.cue_repo.load_cues(self.device_library)
@@ -40,11 +39,11 @@ class FrangiliveApp:
         self.manage_connections = ManageConnectionsUseCase(audio_router, self.patcher)
         self.manage_cues = ManageCuesUseCase(self.cue_list, self.manage_connections, self.patcher)
         self.manage_engine = ManageAudioEngineUseCase(audio_engine)
-        self.manage_midi_connections = ManageMidiConnectionsUseCase(self.midi_router, self.midi_patcher)
+        self.manage_midi_clock = ManageMidiClockUseCase(
+            self.midi_clock_gateway, self.cue_list.midi_clock, self.device_library)
 
         if self.cue_list.current_cue is not None:
             self.manage_connections.apply_connections(self.cue_list.current_cue.connections)
-        self.manage_midi_connections.apply_connections(self.cue_list.midi_connections)
 
         self._auto_save_cues_on_exit = auto_save_cues_on_exit
         if self._auto_save_cues_on_exit:
@@ -53,7 +52,7 @@ class FrangiliveApp:
     def save_cues(self) -> None:
         """Persists the current cue list using the configured cue repository."""
         if self.cue_repo is not None:
-            self.cue_list.midi_connections = list(self.midi_patcher.connections)
+            self.cue_list.midi_clock = self.manage_midi_clock.midi_clock
             self.cue_repo.save_cues(self.cue_list)
 
     def load_cues(self) -> CueList | None:
@@ -65,7 +64,7 @@ class FrangiliveApp:
                 self.manage_cues.cue_list = loaded
                 if self.cue_list.current_cue is not None:
                     self.manage_connections.apply_connections(self.cue_list.current_cue.connections)
-                self.manage_midi_connections.apply_connections(self.cue_list.midi_connections)
+                self.manage_midi_clock.replace(self.cue_list.midi_clock)
                 return loaded
         return None
 
@@ -79,23 +78,42 @@ class FrangiliveApp:
                              target_port_name: str, level_db: float) -> bool:
         return self.manage_connections.set_level(source_name, source_port_name, target_name, target_port_name, level_db)
 
-    def connect_midi(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        success = self.manage_midi_connections.connect(source_name, source_port_name, target_name, target_port_name)
-        if success:
-            self._save_midi_change()
-        return success
+    @property
+    def midi_clock(self):
+        return self.manage_midi_clock.midi_clock
 
-    def disconnect_midi(self, source_name: str, source_port_name: str, target_name: str,
-                        target_port_name: str) -> bool:
-        success = self.manage_midi_connections.disconnect(source_name, source_port_name, target_name, target_port_name)
-        if success:
-            self._save_midi_change()
-        return success
+    def connect_midi_clock(self, instrument_name: str, port_name: str | None = None) -> bool:
+        return self._save_midi_change(self.manage_midi_clock.connect(instrument_name, port_name))
 
-    def _save_midi_change(self) -> None:
-        """MIDI routing has no cue to store it: persist it right away."""
-        if self._auto_save_cues_on_exit:
+    def disconnect_midi_clock(self, instrument_name: str) -> bool:
+        return self._save_midi_change(self.manage_midi_clock.disconnect(instrument_name))
+
+    def set_midi_clock_flags(self, instrument_name: str, clock: bool | None = None,
+                             transport: bool | None = None) -> bool:
+        return self._save_midi_change(self.manage_midi_clock.set_flags(instrument_name, clock, transport))
+
+    def set_midi_channel(self, instrument_name: str, channel: int) -> bool:
+        return self._save_midi_change(self.manage_midi_clock.set_channel(instrument_name, channel))
+
+    def send_midi_program_change(self, instrument_name: str, program: int) -> bool:
+        return self._save_midi_change(self.manage_midi_clock.send_program_change(instrument_name, program))
+
+    def set_midi_bpm(self, bpm: float) -> float:
+        bpm = self.manage_midi_clock.set_bpm(bpm)
+        self._save_midi_change(True)
+        return bpm
+
+    def start_midi_transport(self) -> None:
+        self.manage_midi_clock.start()
+
+    def stop_midi_transport(self) -> None:
+        self.manage_midi_clock.stop()
+
+    def _save_midi_change(self, changed: bool) -> bool:
+        """The MIDI clock has no cue to store it: persist it right away."""
+        if changed and self._auto_save_cues_on_exit:
             self.save_cues()
+        return changed
 
     def empty_patch(self) -> None:
         self.manage_cues.empty_patch()

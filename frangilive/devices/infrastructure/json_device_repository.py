@@ -26,7 +26,6 @@ class JsonDeviceRepository(DeviceRepository):
                 default_output_name=inst_data.get("default_output_name"),
                 icon_name=inst_data.get("icon_name"),
                 midi_inputs=[MidiPort(**p) for p in inst_data.get("midi_inputs", [])],
-                midi_outputs=[MidiPort(**p) for p in inst_data.get("midi_outputs", [])],
             ))
 
         return DeviceLibrary(name=data["name"], audio_instruments=instruments)

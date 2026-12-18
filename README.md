@@ -53,7 +53,7 @@ Run the user service commands as your desktop user, not with `sudo`. Reconnect t
 
 ## Download and run
 
-The archive contains the application and native JACK matrix; Python, UV, a source checkout, and the repository's root scripts are not needed to run it.
+The archive contains the application and the native JACK matrix and MIDI clock; Python, UV, a source checkout, and the repository's root scripts are not needed to run it.
 
 1. Download `frangilive-linux-arm64.tar.gz` from the [latest release](https://github.com/MrFrangipane/frangilive/releases/latest), or run:
 
@@ -99,4 +99,16 @@ Open [Actions](https://github.com/MrFrangipane/frangilive/actions), select a suc
 
 Drag between devices in the patcher to create connections. Use the **CUES** sidebar to create and save cues, select a cue, or move between cues during a performance. The app wires configured device ports through its JACK matrix and retries when ports appear.
 
-Use the **Audio** / **MIDI** buttons at the top to switch context. The MIDI context patches USB MIDI ports between devices the same way (no cues, no cable properties): devices without USB MIDI are greyed out. MIDI connections are saved in `cues.json` as soon as they change. USB MIDI devices reach JACK through the `a2jmidid` bridge, which the app enables at startup (`a2j_control --ehw --start`). Device ports are found by a text pattern contained in their JACK MIDI port name (e.g. `Elektron Digitakt MIDI`, see `jack_lsp`) and connected when they appear; a warning is logged if a pattern matches several ports.
+Use the **Audio** / **MIDI** buttons at the top to switch context.
+
+The MIDI context is a master clock, drawn in the middle of the device circle. Drag from the clock to a device to send it MIDI clock and transport; devices without a MIDI input are greyed out. Tap a wire to choose what that device receives (**Clock**, **Transport**), set its MIDI channel, dial a program and press **Send PC** to send a program change. The **Start** / **Stop** button and the tempo (dial or -/+) are at the top right. The clock ticks continuously (24 per quarter note) so devices follow the tempo while stopped too. The tempo and the wires are saved in `cues.json` as soon as they change; they are not part of cues.
+
+The MIDI inputs are:
+
+| Device | MIDI input | JACK port pattern |
+|---|---|---|
+| Digitakt, Syntakt, Digitone | USB | `Elektron <name> MIDI` |
+| Time Factor | Fireface MIDI DIN output 1 | `Fireface*Port 1` |
+| Big Sky | Fireface MIDI DIN output 2 | `Fireface*Port 2` |
+
+USB MIDI devices reach JACK through the `a2jmidid` bridge, which the app enables at startup (`a2j_control --ehw --start`). Device ports are found by a pattern contained in their JACK MIDI input port name, where `*` matches any characters (see `jack_lsp`), and connected when they appear; a warning is logged if a pattern matches no port or several ports. Patterns are set in `scripts/make_device_library.py`.

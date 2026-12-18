@@ -2,11 +2,12 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QStackedWi
 
 from frangilive.app import FrangiliveApp
 from frangilive.ui.cues.cue_widget import CueWidget
+from frangilive.ui.midi.midi_clock_widget import MidiClockWidget
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
 
 class MainWidget(QWidget):
-    """Top row switches between the audio context (patcher + cues) and the MIDI context (patcher only)."""
+    """Top row switches between the audio context (patcher + cues) and the MIDI context (MIDI clock)."""
 
     AUDIO = 0
     MIDI = 1
@@ -39,11 +40,11 @@ class MainWidget(QWidget):
         audio_layout.addWidget(self.patcher_widget, stretch=1)
         audio_layout.addWidget(self.cue_widget, stretch=0)
 
-        self.midi_patcher_widget = PatcherWidget(app=app, midi=True)
+        self.midi_clock_widget = MidiClockWidget(app=app)
 
         self._stack = QStackedWidget()
         self._stack.addWidget(audio_page)
-        self._stack.addWidget(self.midi_patcher_widget)
+        self._stack.addWidget(self.midi_clock_widget)
         layout.addWidget(self._stack, stretch=1)
 
         self._context_buttons.idClicked.connect(self.set_context)

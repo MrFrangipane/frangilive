@@ -25,9 +25,12 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     Supports touchscreens, long-press port selection, default port customization,
     and visual connection arrows.
 
-    With `midi=True` it patches USB MIDI ports instead: devices without MIDI ports are
-    greyed out and disabled, and the wire inspector is replaced by a single delete button.
+    Subclasses (e.g. the MIDI clock view) override the port hooks (`_outputs`, `_inputs`, ...),
+    `_patcher_view`, `_init_wire_inspector` and the connect/disconnect methods.
     """
+
+    # Offer "Select Default Output/Input" in the device menu
+    port_defaults_menu = True
 
     connectionChanged = Signal()
 
@@ -36,22 +39,15 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             app: FrangiliveApp,
             config: PatcherWidgetConfig | None = None,
             parent: QWidget | None = None,
-            midi: bool = False,
     ):
         super().__init__(parent)
 
         self._app = app
-        self._midi = midi
         self._config = config if config is not None else PatcherWidgetConfig()
-        self._patcher = app.midi_patcher if midi else app.patcher
+        self._patcher = self._patcher_view(app)
         self._device_library = app.device_library
         self._selected_key = None
         self._init_wire_inspector()
-        if midi:
-            self._wire_inspector.hide()
-            self._delete_wire_button.setParent(self)
-            self._delete_wire_button.setFixedWidth(self._wire_inspector.width())
-            self._delete_wire_button.show()
 
         self.setAttribute(Qt.WA_AcceptTouchEvents, True)
         self.setMouseTracking(True)
@@ -118,37 +114,28 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._wire_inspector.setGeometry(0, 0, self._wire_inspector.width(), self.height())
-        if self._midi:
-            margin = 9
-            button = self._delete_wire_button
-            height = max(button.sizeHint().height(), button.minimumHeight())
-            button.setGeometry(margin, self.height() - height - margin, button.width(), height)
 
-    @property
-    def is_midi(self) -> bool:
-        return self._midi
+    def _patcher_view(self, app: FrangiliveApp):
+        """Object whose `connections` are drawn, and that answers `would_create_cycle_between`."""
+        return app.patcher
 
     def _inspector_width(self) -> int:
-        return 0 if self._midi else self._wire_inspector.width()
+        return self._wire_inspector.width()
 
     def _outputs(self, device: AudioInstrument) -> list:
-        return device.midi_outputs if self._midi else device.outputs
+        return device.outputs
 
     def _inputs(self, device: AudioInstrument) -> list:
-        return device.midi_inputs if self._midi else device.inputs
+        return device.inputs
 
     def _default_output(self, device: AudioInstrument):
-        if self._midi:
-            return device.midi_outputs[0] if device.midi_outputs else None
         return device.get_default_output()
 
     def _default_input(self, device: AudioInstrument):
-        if self._midi:
-            return device.midi_inputs[0] if device.midi_inputs else None
         return device.get_default_input()
 
     def _is_device_enabled(self, device: AudioInstrument) -> bool:
-        return device.has_midi if self._midi else True
+        return True
 
     def _canvas_center(self):
         return QPointF((self.width() + self._inspector_width()) / 2.0, self.height() / 2.0)
@@ -164,11 +151,6 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _sync_wire_inspector(self):
         connection = self._selected_connection()
-        if self._midi:
-            if connection is None:
-                self._selected_key = None
-            self._delete_wire_button.setEnabled(connection is not None)
-            return
         if connection is None:
             self._selected_key = None
             self._source_label.setText("")
@@ -665,7 +647,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         menu.addSection(f"{device.name} Ports")
 
-        if not self._midi and len(device.outputs) > 1:
+        if self.port_defaults_menu and len(device.outputs) > 1:
             default_output = device.get_default_output()
             output_name = default_output.name if default_output else "None"
             out_action = menu.addAction(f"Select Default Output ({output_name})")
@@ -673,7 +655,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
                 lambda: self._select_default_port(device, is_output=True)
             )
 
-        if not self._midi and len(device.inputs) > 1:
+        if self.port_defaults_menu and len(device.inputs) > 1:
             default_input = device.get_default_input()
             input_name = default_input.name if default_input else "None"
             in_action = menu.addAction(f"Select Default Input ({input_name})")
@@ -733,8 +715,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             target: AudioInstrument,
             target_port: str,
     ):
-        connect = self._app.connect_midi if self._midi else self._app.connect
-        success = connect(source.name, source_port, target.name, target_port)
+        success = self._app.connect(source.name, source_port, target.name, target_port)
         if success:
             self._selected_key = (source.name, source_port, target.name, target_port)
             self.connectionChanged.emit()
@@ -742,8 +723,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self.update()
 
     def _disconnect_connection(self, connection: AudioConnection):
-        disconnect = self._app.disconnect_midi if self._midi else self._app.disconnect
-        success = disconnect(
+        success = self._app.disconnect(
             connection.source_instrument.name,
             connection.source_port.name,
             connection.target_instrument.name,

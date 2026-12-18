@@ -12,7 +12,6 @@ class AudioInstrument:
     default_output_name: str | None = None
     icon_name: str | None = None
     midi_inputs: list[MidiPort] = field(default_factory=list)
-    midi_outputs: list[MidiPort] = field(default_factory=list)
 
     def _get_port(self, ports: list, name: str, port_type: str):
         for port in ports:
@@ -54,10 +53,7 @@ class AudioInstrument:
 
     @property
     def has_midi(self) -> bool:
-        return bool(self.midi_inputs or self.midi_outputs)
+        return bool(self.midi_inputs)
 
     def get_midi_input(self, name: str) -> MidiPort:
         return self._get_port(self.midi_inputs, name, "MIDI input")
-
-    def get_midi_output(self, name: str) -> MidiPort:
-        return self._get_port(self.midi_outputs, name, "MIDI output")
