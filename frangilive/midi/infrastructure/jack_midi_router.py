@@ -1,5 +1,6 @@
 import logging
 import re
+import subprocess
 import threading
 
 try:
@@ -15,8 +16,9 @@ _logger = logging.getLogger(__name__)
 class JackMidiRouter(MidiRouterGateway):
     """
     Connects the JACK MIDI ports whose name contains each route's patterns (plain text,
-    e.g. "Elektron Digitone MIDI"). A worker thread reconciles routes every second
-    so that devices plugged in later get connected.
+    e.g. "Elektron Digitone MIDI"). USB MIDI devices are ALSA sequencer clients: the a2jmidid
+    bridge exposes them to JACK (e.g. "a2j:Elektron Digitone [32] (capture): Elektron Digitone MIDI 1").
+    A worker thread reconciles routes every second so that devices plugged in later get connected.
     """
 
     def __init__(self):
@@ -31,6 +33,11 @@ class JackMidiRouter(MidiRouterGateway):
     def start(self) -> None:
         if jack is None:
             raise ImportError("jack-client package is required for JackMidiRouter")
+        for args in (["--ehw"], ["--start"]):
+            try:
+                subprocess.check_output(["a2j_control", *args], stderr=subprocess.STDOUT)
+            except Exception as e:
+                _logger.warning("a2j_control %s failed (is a2jmidid installed?): %s", " ".join(args), e)
         self._client = jack.Client("Frangilive MIDI")
         self._client.activate()
         self._stop.clear()
