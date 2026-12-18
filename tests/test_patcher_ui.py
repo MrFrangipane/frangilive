@@ -118,7 +118,7 @@ class TestPatcherUI(unittest.TestCase):
         self.widget.update()
         cues.go_to_previous_cue()
         self.assertEqual(self.widget._level_slider.value(), 0)
-        cues.go_to_next_cue()
+        cues.go()
         self.assertEqual(self.widget._level_slider.value(), -80)
         cues.empty_patch()
         self.assertIsNone(self.widget._selected_key)

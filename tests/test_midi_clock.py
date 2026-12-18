@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
@@ -21,6 +23,7 @@ from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, patter
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
+from frangilive.ui.midi.transport_bar import TransportBar
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -107,7 +110,7 @@ class TestMidiClock(_Base):
 
     def test_midi_clock_is_independent_from_cues(self):
         self.app.connect_midi_clock("Digitakt")
-        self.app.create_cue_from_current_patch()
+        self.app.create_cue()
         self.app.empty_patch()
         self.assertEqual(len(self.app.midi_clock.targets), 1)
 
@@ -283,23 +286,53 @@ class TestMidiClockUI(_Base):
         self.assertEqual(self.app.midi_clock.targets, [])
         self.assertFalse(widget._delete_wire_button.isEnabled())
 
-    def test_transport_panel(self):
-        widget, _ = self._widget()
-        button = widget._play_button
-        self.assertEqual(button.text(), "Start")
+    def test_transport_bar(self):
+        bar = TransportBar(app=self.app)
+        button = bar.play_button
+        self.assertEqual(button.text(), "▶ Start")
         button.click()
         self.assertTrue(self.clock.playing)
         self.assertTrue(button.isChecked())
-        self.assertEqual(button.text(), "Stop")
+        self.assertEqual(button.text(), "■ Stop")
         button.click()
         self.assertFalse(self.clock.playing)
         self.assertFalse(button.isChecked())
-        self.assertEqual(button.text(), "Start")
-        widget._bpm_dial.setValue(140)
+        self.assertEqual(button.text(), "▶ Start")
+        bar.bpm_stepper.minus_button.click()
+        self.assertEqual(self.clock.bpm, 119.0)
+        self.assertEqual(self.app.midi_clock.bpm, 119.0)  # The project tempo
+
+    def test_tapping_tempo_opens_dial(self):
+        bar = TransportBar(app=self.app)
+        bar.show()
+        changes = []
+        bar.changed.connect(lambda: changes.append(True))
+        self.assertFalse(bar.dial_popup.isVisible())
+        QTest.mouseClick(bar.bpm_stepper._label, Qt.MouseButton.LeftButton)
+        self.assertTrue(bar.dial_popup.isVisible())
+        self.assertEqual(bar.dial_popup.dial.value(), 120)
+
+        bar.dial_popup.dial.setValue(140)
         self.assertEqual(self.clock.bpm, 140.0)
-        widget._bpm_stepper.minus_button.click()
-        self.assertEqual(self.app.midi_clock.bpm, 139.0)
-        self.assertEqual(widget._bpm_dial.value(), 139)
+        self.assertEqual(self.app.midi_clock.bpm, 140.0)
+        self.assertEqual(bar.bpm_stepper.value(), 140)
+        self.assertEqual(bar.dial_popup.value_label.text(), "140 BPM")
+        self.assertEqual(len(changes), 1)
+
+        bar.bpm_stepper.plus_button.click()
+        self.assertEqual(bar.dial_popup.dial.value(), 141)
+        bar.dial_popup.close()
+        bar.close()
+
+    def test_wire_panel_is_a_left_column(self):
+        widget, rects = self._widget()
+        widget.show()
+        inspector = widget._wire_inspector.geometry()
+        self.assertEqual((inspector.x(), inspector.y(), inspector.height()), (0, 0, widget.height()))
+        self.assertEqual(widget._inspector_width(), inspector.width())
+        rects = widget._calculate_node_rects()
+        self.assertTrue(all(rect.left() >= inspector.right() for rect in rects.values()))
+        widget.close()
 
     def test_paints(self):
         widget, _ = self._widget()
@@ -316,7 +349,7 @@ class TestMidiClockUI(_Base):
         main._context_buttons.button(MainWidget.MIDI).click()
         self.assertEqual(main.context, MainWidget.MIDI)
         self.assertTrue(main.midi_clock_widget.isVisible())
-        self.assertFalse(main.cue_widget.isVisible())
+        self.assertTrue(main.cue_widget.isVisible())  # The cue sidebar stays visible in every context
         self.assertFalse(main.patcher_widget.isVisible())
         main.close()
 

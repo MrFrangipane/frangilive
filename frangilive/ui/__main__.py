@@ -42,9 +42,9 @@ if __name__ == "__main__":
         interface_name="Fireface"
     )
     frangilive_app.manage_connections.clear_all_connections()
-    if frangilive_app.cue_list.current_cue is not None:
-        frangilive_app.manage_connections.apply_connections(frangilive_app.cue_list.current_cue.connections)
     frangilive_app.midi_clock_gateway.start()
+    # Once outputs run: program changes sent before were dropped
+    frangilive_app.manage_cues.recall_live_cue()
 
     #
     # Ui

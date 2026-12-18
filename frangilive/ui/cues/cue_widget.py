@@ -1,26 +1,91 @@
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
+    QScroller,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
-    QWidget, QGridLayout,
+    QWidget,
 )
+
 from frangilive.app import FrangiliveApp
+from frangilive.cues.domain.cue_action import StateKey
+from frangilive.ui.cues.labels import cue_badges, cue_row_body, cue_row_mark, cue_row_text, cue_title, key_label
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.widgets import ConfirmButton
+
+_ROW_HEIGHT = 44
+
+LIVE_ROLE = Qt.ItemDataRole.UserRole + 1
+STANDBY_ROLE = Qt.ItemDataRole.UserRole + 2
+MARK_ROLE = Qt.ItemDataRole.UserRole + 3  # '▶●': drawn in its own column, so cue titles line up
+BODY_ROLE = Qt.ItemDataRole.UserRole + 4  # '3. Verse  🔌12  ♩128'
+_MARK_WIDTH = 26
+_ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
+
+_LIVE_FILL = QColor("#2F5D3A")
+_STANDBY_OUTLINE = QColor("#61AFEF")
+_TEXT = QColor("#DCDFE4")
+
+
+class _CueRowDelegate(QStyledItemDelegate):
+    """Live cue: filled row. Standby cue: outlined row. A cue can be both."""
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = option.rect.adjusted(2, 2, -2, -2)
+        if index.data(LIVE_ROLE):
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_LIVE_FILL)
+            painter.drawRoundedRect(rect, 4, 4)
+        if index.data(STANDBY_ROLE):
+            painter.setPen(QPen(_STANDBY_OUTLINE, 2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 4, 4)
+        font = QFont(option.font)
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * _ROW_FONT_SCALE)
+        else:
+            font.setPixelSize(max(1, round(font.pixelSize() * _ROW_FONT_SCALE)))
+        font.setBold(bool(index.data(LIVE_ROLE)))
+        painter.setFont(font)
+        painter.setPen(_TEXT)
+        mark_rect = QRect(rect.left() + 8, rect.top(), _MARK_WIDTH, rect.height())
+        painter.drawText(mark_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, index.data(MARK_ROLE) or "")
+        text_rect = QRect(mark_rect.right(), rect.top(), rect.right() - 8 - mark_rect.right(), rect.height())
+        text = painter.fontMetrics().elidedText(index.data(BODY_ROLE) or "", Qt.TextElideMode.ElideRight,
+                                                text_rect.width())
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+        painter.restore()
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        return QSize(0, _ROW_HEIGHT)  # Rows take the list's width; long titles are elided
 
 
 class CueWidget(QWidget):
     """
-    Touch-friendly sidebar widget for managing and navigating the cue list.
-    Supports creating new cues, saving current patch to cue with overwrite warning,
-    deleting cues with confirmation, clearing the live patch, and stepping through cues.
+    Touch-friendly cue sidebar for playback, always visible.
+
+    The live cue (▶, filled) is what plays; the standby cue (outlined) is what GO fires. Tapping a row
+    moves standby only. "●" marks the live cue when what plays differs from it.
+
+    Edit mode adds Save / New (with toggles choosing what to capture), Delete and Empty Patch.
+    Show mode leaves GO, Previous and standby selection only.
     """
 
-    cueChanged = Signal(int)
+    cueChanged = Signal(int)  # The live state changed (GO, recall, delete): index of the live cue, -1 if none
+    standbyChanged = Signal(int)  # Index of the standby cue, -1 if none
+    cuesEdited = Signal()  # Cues were created, deleted or saved
+    editModeChanged = Signal(bool)
     patchChanged = Signal()
 
     def __init__(
@@ -32,8 +97,11 @@ class CueWidget(QWidget):
         super().__init__(parent)
         self._app = app
         self._patcher_widget = patcher_widget
+        self._edit_mode = True
+        self._capture_mode: str | None = None  # "save" or "new" while the capture panel is open
+        self._capture_buttons: list[tuple[StateKey, QPushButton]] = []
 
-        self.setMinimumWidth(220)
+        self.setMinimumWidth(240)
         self.setMaximumWidth(320)
 
         self._init_ui()
@@ -43,134 +111,297 @@ class CueWidget(QWidget):
             self.patchChanged.connect(self._patcher_widget.update)
             self._patcher_widget.connectionChanged.connect(self.refresh_cues)
 
+    # -------------------------------------------------------------------------
+    # UI
+    # -------------------------------------------------------------------------
+
     def _init_ui(self):
-        main_layout = QGridLayout(self)
-        main_layout.setContentsMargins(8, 8, 8, 8)
-        main_layout.setSpacing(8)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
 
-        # Title
+        header = QHBoxLayout()
         title_label = QLabel("CUES")
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_label.setStyleSheet("font-weight: bold; font-size: 14pt; padding: 4px;")
-        main_layout.addWidget(title_label, 0, 0, 1, 6)
+        header.addWidget(title_label, 1)
+        self._btn_edit_mode = QPushButton("Edit")
+        self._btn_edit_mode.setCheckable(True)
+        self._btn_edit_mode.setChecked(self._edit_mode)
+        self._btn_edit_mode.toggled.connect(self.set_edit_mode)
+        header.addWidget(self._btn_edit_mode)
+        layout.addLayout(header)
 
-        # Cue List
         self._cue_list_widget = QListWidget(self)
-        self._cue_list_widget.setStyleSheet("""
-            QListWidget {
-                border: 1px solid #4B5263;
-                border-radius: 4px;
-                background-color: #21252B;
-                padding: 4px;
-            }
-            QListWidget::item {
-                padding: 8px 10px;
-                border-radius: 4px;
-                margin-bottom: 2px;
-            }
-            QListWidget::item:selected {
-                background-color: #3E4452;
-                color: #61AFEF;
-                font-weight: bold;
-            }
-        """)
+        self._cue_list_widget.setItemDelegate(_CueRowDelegate(self._cue_list_widget))
+        self._cue_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._cue_list_widget.setMinimumHeight(2 * _ROW_HEIGHT + 12)
         self._cue_list_widget.currentRowChanged.connect(self._on_list_row_selected)
-        main_layout.addWidget(self._cue_list_widget, 1, 0, 1, 6)
+        layout.addWidget(self._cue_list_widget, 1)
 
-        self._btn_first = QPushButton("|< First", self)
-        self._btn_first.setMinimumHeight(44)
-        self._btn_first.pressed.connect(self.go_to_first_cue)
-        main_layout.addWidget(self._btn_first, 2, 0, 1, 2)
+        self._next_label = QLabel()
+        self._next_label.setWordWrap(True)
+        layout.addWidget(self._next_label)
 
-        self._btn_prev = QPushButton("< Prev", self)
-        self._btn_prev.setMinimumHeight(44)
-        self._btn_prev.pressed.connect(self.go_to_previous_cue)
-        main_layout.addWidget(self._btn_prev, 2, 2, 1, 2)
+        # Capture panel: what Save / New record
+        self._capture_panel = QWidget(self)
+        capture_layout = QVBoxLayout(self._capture_panel)
+        capture_layout.setContentsMargins(0, 0, 0, 0)
+        self._capture_title = QLabel()
+        self._capture_title.setWordWrap(True)
+        capture_layout.addWidget(self._capture_title)
+        # Scrolls past two rows of toggles, to keep the sidebar within a small touchscreen
+        toggles = QWidget()
+        self._capture_toggles = QGridLayout(toggles)
+        self._capture_toggles.setContentsMargins(0, 0, 0, 0)
+        self._capture_scroll = QScrollArea()
+        self._capture_scroll.setWidget(toggles)
+        self._capture_scroll.setWidgetResizable(True)
+        self._capture_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._capture_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._capture_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        QScroller.grabGesture(self._capture_scroll.viewport(), QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+        capture_layout.addWidget(self._capture_scroll)
+        capture_buttons = QHBoxLayout()
+        self._btn_capture_cancel = QPushButton("Cancel")
+        self._btn_capture_cancel.clicked.connect(self.close_capture)
+        capture_buttons.addWidget(self._btn_capture_cancel)
+        self._btn_capture_overwrite = ConfirmButton("Overwrite", confirm_text="Overwrite ?", parent=self)
+        self._btn_capture_overwrite.setProperty("accent", 1)
+        self._btn_capture_overwrite.clicked.connect(self.confirm_capture)
+        capture_buttons.addWidget(self._btn_capture_overwrite)
+        self._btn_capture_create = QPushButton("Create")
+        self._btn_capture_create.setProperty("accent", 1)
+        self._btn_capture_create.clicked.connect(self.confirm_capture)
+        capture_buttons.addWidget(self._btn_capture_create)
+        capture_layout.addLayout(capture_buttons)
+        self._capture_panel.hide()
+        layout.addWidget(self._capture_panel)
 
-        self._btn_next = QPushButton("Next >", self)
-        self._btn_next.setMinimumHeight(44)
-        self._btn_next.pressed.connect(self.go_to_next_cue)
-        main_layout.addWidget(self._btn_next, 2, 4, 1, 2)
-
-        # Action buttons
-        self._btn_new = QPushButton("+ New Cue", self)
-        self._btn_new.setMinimumHeight(44)
-        self._btn_new.pressed.connect(self.create_new_cue)
-        main_layout.addWidget(self._btn_new, 3, 0, 1, 6)
-
-        self._btn_save = ConfirmButton("Save Cue", confirm_text="Overwrite ?", parent=self)
-        self._btn_save.setMinimumHeight(44)
-        self._btn_save.clicked.connect(self.save_current_cue)
-        main_layout.addWidget(self._btn_save, 4, 0, 1, 3)
-
+        # Edit controls
+        self._edit_controls = QWidget(self)
+        edit_layout = QGridLayout(self._edit_controls)
+        edit_layout.setContentsMargins(0, 0, 0, 0)
+        self._btn_new = QPushButton("+ New", self)
+        self._btn_new.clicked.connect(lambda: self.open_capture("new"))
+        edit_layout.addWidget(self._btn_new, 0, 0)
+        self._btn_save = QPushButton("Save", self)
+        self._btn_save.clicked.connect(lambda: self.open_capture("save"))
+        edit_layout.addWidget(self._btn_save, 0, 1)
         self._btn_delete = ConfirmButton("Delete Cue", confirm_text="Delete ?", parent=self)
         self._btn_delete.setProperty("accent", 2)
-        self._btn_delete.setMinimumHeight(44)
-        self._btn_delete.clicked.connect(self.delete_current_cue)
-        main_layout.addWidget(self._btn_delete, 4, 3, 1, 3)
-
+        self._btn_delete.clicked.connect(self.delete_cue)
+        edit_layout.addWidget(self._btn_delete, 1, 0)
         self._btn_empty = ConfirmButton("Empty Patch", confirm_text="Clear ?", parent=self)
         self._btn_empty.setProperty("accent", 2)
-        self._btn_empty.setMinimumHeight(44)
         self._btn_empty.clicked.connect(self.empty_patch)
-        main_layout.addWidget(self._btn_empty, 5, 0, 1, 6)
+        edit_layout.addWidget(self._btn_empty, 1, 1)
+        layout.addWidget(self._edit_controls)
+
+        # Playback: navigation, then GO at the bottom, within thumb reach
+        navigation = QHBoxLayout()
+        self._btn_first = QPushButton("|<", self)
+        self._btn_first.pressed.connect(self.go_to_first_cue)
+        navigation.addWidget(self._btn_first, 1)
+        self._btn_prev = QPushButton("< Previous", self)
+        self._btn_prev.pressed.connect(self.go_to_previous_cue)
+        navigation.addWidget(self._btn_prev, 2)
+        layout.addLayout(navigation)
+
+        self._btn_go = QPushButton("GO", self)
+        self._btn_go.setProperty("accent", 1)
+        self._btn_go.pressed.connect(self.go)
+        layout.addWidget(self._btn_go)
+
+    # -------------------------------------------------------------------------
+    # Display
+    # -------------------------------------------------------------------------
+
+    @property
+    def edit_mode(self) -> bool:
+        return self._edit_mode
+
+    def set_edit_mode(self, edit: bool) -> None:
+        edit = bool(edit)
+        if self._btn_edit_mode.isChecked() != edit:
+            self._btn_edit_mode.setChecked(edit)  # Comes back here through toggled
+            return
+        changed = edit != self._edit_mode
+        self._edit_mode = edit
+        self._btn_edit_mode.setText("Edit" if edit else "Show")
+        if not edit:
+            self.close_capture()
+        self._edit_controls.setVisible(edit)
+        self._btn_first.setVisible(edit)
+        if changed:
+            self.editModeChanged.emit(edit)
 
     def refresh_cues(self):
-        """Updates cue list display and active selection."""
-        self._cue_list_widget.blockSignals(True)
-        self._cue_list_widget.clear()
-
+        """Updates the cue rows, the next cue preview and the buttons."""
         cue_list = self._app.cue_list
+        modified = self._app.is_live_cue_modified()
+        widget = self._cue_list_widget
+        widget.blockSignals(True)
+        # Update rows in place: rebuilding them would scroll the list back to the top
+        while widget.count() > len(cue_list):
+            widget.takeItem(widget.count() - 1)
+        while widget.count() < len(cue_list):
+            widget.addItem(QListWidgetItem())
         for i, cue in enumerate(cue_list):
-            item_text = f"{i + 1}. {cue.name} ({cue.connection_count()} cables)"
-            item = QListWidgetItem(item_text)
-            self._cue_list_widget.addItem(item)
-
-        if cue_list.current_index is not None and 0 <= cue_list.current_index < len(cue_list):
-            self._cue_list_widget.setCurrentRow(cue_list.current_index)
-        else:
-            self._cue_list_widget.setCurrentRow(-1)
-
+            live = i == cue_list.live_index
+            item = widget.item(i)
+            item.setText(cue_row_text(i, cue, live=live, modified=modified))
+            item.setData(MARK_ROLE, cue_row_mark(live, modified))
+            item.setData(BODY_ROLE, cue_row_body(i, cue))
+            item.setData(LIVE_ROLE, live)
+            item.setData(STANDBY_ROLE, i == cue_list.standby_index)
+        scroll = widget.verticalScrollBar().value()
+        widget.setCurrentRow(cue_list.standby_index if cue_list.standby_index is not None else -1)
+        widget.verticalScrollBar().setValue(scroll)  # Selecting never scrolls: the row was just tapped
         self._cue_list_widget.blockSignals(False)
 
-    def _on_list_row_selected(self, row: int):
-        if row < 0 or row >= len(self._app.cue_list):
-            return
-        if row != self._app.cue_list.current_index:
-            self._app.go_to_cue(row)
-            self._notify_cue_changed(row)
-
-    def create_new_cue(self):
-        """Creates a new cue from current patch and selects it."""
-        self._app.create_cue_from_current_patch()
-        self.refresh_cues()
-        if self._app.cue_list.current_index is not None:
-            self._notify_cue_changed(self._app.cue_list.current_index)
-
-    def save_current_cue(self):
-        """Overwrites current active cue with live patcher connections."""
-        if self._app.cue_list.current_cue is None:
-            # If no cue exists yet, create one
-            self.create_new_cue()
-            return
-
-        self._app.save_current_patch_to_current_cue()
-        self.refresh_cues()
-
-    def delete_current_cue(self):
-        """Deletes the active cue and loads the next available cue patch."""
-        if self._app.cue_list.current_cue is None:
-            return
-
-        self._app.delete_current_cue()
-        self.refresh_cues()
-        if self._app.cue_list.current_index is not None:
-            self._notify_cue_changed(self._app.cue_list.current_index)
+        standby = cue_list.standby_cue
+        if standby is not None:
+            badges = cue_badges(standby)
+            self._next_label.setText(f"Next: {cue_title(cue_list.standby_index, standby)}"
+                                     + (f"  {badges}" if badges else ""))
         else:
-            self.patchChanged.emit()
-            if self._patcher_widget is not None:
+            self._next_label.setText("Next: end of list" if len(cue_list) else "No cues")
+        self._btn_go.setEnabled(standby is not None)
+        self._btn_prev.setEnabled(len(cue_list) > 0)
+        self._btn_first.setEnabled(len(cue_list) > 0)
+        self._btn_delete.setEnabled(len(cue_list) > 0)
+        if self._capture_mode is not None:
+            self._refresh_capture_title()
+
+    def _on_list_row_selected(self, row: int):
+        if 0 <= row < len(self._app.cue_list) and row != self._app.cue_list.standby_index:
+            self.select_cue(row)
+
+    # -------------------------------------------------------------------------
+    # Playback
+    # -------------------------------------------------------------------------
+
+    def select_cue(self, index: int):
+        """Moves standby. Fires nothing."""
+        if self._app.select_cue(index) is not None:
+            self.refresh_cues()
+            self.standbyChanged.emit(index)
+
+    def go(self):
+        """GO: fires the standby cue."""
+        if self._app.go() is not None:
+            self._after_live_change()
+
+    def go_to_first_cue(self):
+        if self._app.go_to_first_cue() is not None:
+            self._after_live_change()
+
+    def go_to_previous_cue(self):
+        if self._app.go_to_previous_cue() is not None:
+            self._after_live_change()
+
+    def _after_live_change(self):
+        self.refresh_cues()
+        cue_list = self._app.cue_list
+        for index in (cue_list.live_index, cue_list.standby_index):  # Standby last: it matters most for GO
+            if index is not None:
+                self._cue_list_widget.scrollToItem(self._cue_list_widget.item(index))
+        self.cueChanged.emit(cue_list.live_index if cue_list.live_index is not None else -1)
+        self.standbyChanged.emit(cue_list.standby_index if cue_list.standby_index is not None else -1)
+        self.patchChanged.emit()
+
+    # -------------------------------------------------------------------------
+    # Editing
+    # -------------------------------------------------------------------------
+
+    def open_capture(self, mode: str):
+        """Shows the capture toggles for Save ("save") or New ("new"). Save without a live cue creates one."""
+        if not self._edit_mode:
+            return
+        live_cue = self._app.cue_list.live_cue
+        if mode == "save" and live_cue is None:
+            mode = "new"
+        self._capture_mode = mode
+        cue = live_cue if mode == "save" else None
+        keys = self._app.capture_keys(cue)
+        checked = cue.state_keys() if cue is not None else keys
+
+        while self._capture_toggles.count():
+            self._capture_toggles.takeAt(0).widget().deleteLater()
+        self._capture_buttons = []
+        for i, key in enumerate(keys):
+            button = QPushButton(key_label(key))
+            button.setCheckable(True)
+            button.setChecked(key in checked)
+            self._capture_toggles.addWidget(button, i // 2, i % 2)
+            self._capture_buttons.append((key, button))
+
+        self._btn_capture_overwrite.setVisible(mode == "save")
+        self._btn_capture_create.setVisible(mode == "new")
+        self._refresh_capture_title()
+        # Hide before showing, so the sidebar never needs both at once
+        self._edit_controls.hide()
+        self._next_label.hide()
+        self._capture_panel.show()
+
+    def _refresh_capture_title(self):
+        cue_list = self._app.cue_list
+        if self._capture_mode == "save" and cue_list.live_cue is not None:
+            self._capture_title.setText(f"Save into {cue_title(cue_list.live_index, cue_list.live_cue)}:")
+        else:
+            self._capture_title.setText("New cue capturing:")
+
+    def capture_selection(self) -> list[StateKey]:
+        return [key for key, button in self._capture_buttons if button.isChecked()]
+
+    def set_capture_checked(self, key: StateKey, checked: bool) -> None:
+        for button_key, button in self._capture_buttons:
+            if button_key == key:
+                button.setChecked(checked)
+
+    def confirm_capture(self):
+        mode, keys = self._capture_mode, self.capture_selection()
+        self.close_capture()
+        if mode == "save":
+            self.save_live_cue(keys)
+        elif mode == "new":
+            self.create_new_cue(keys)
+
+    def close_capture(self):
+        self._capture_mode = None
+        self._capture_panel.hide()
+        self._edit_controls.setVisible(self._edit_mode)
+        self._next_label.show()
+
+    def create_new_cue(self, keys: list[StateKey] | None = None):
+        """New cue after the live one, capturing the live state (all of it by default). It becomes live."""
+        self._app.create_cue(keys)
+        self._after_cues_edited()
+
+    def save_live_cue(self, keys: list[StateKey] | None = None):
+        """Captures the live state into the live cue (the keys it already sets by default)."""
+        if self._app.cue_list.live_cue is None:
+            self.create_new_cue(keys)
+            return
+        self._app.save_live_cue(keys)
+        self._after_cues_edited()
+
+    def delete_cue(self):
+        """Deletes the standby cue (the live one at the end of the list); deleting the live cue recalls the next."""
+        cue_list = self._app.cue_list
+        live_before = cue_list.live_cue
+        if self._app.delete_cue() is None:
+            return
+        self._after_cues_edited()
+        if cue_list.live_cue is not live_before:
+            self._after_live_change()
+            if self._patcher_widget is not None and cue_list.live_cue is None:
                 self._patcher_widget.connectionChanged.emit()
-                self._patcher_widget.update()
+
+    def _after_cues_edited(self):
+        self.refresh_cues()
+        self.cuesEdited.emit()
+        cue_list = self._app.cue_list
+        self.standbyChanged.emit(cue_list.standby_index if cue_list.standby_index is not None else -1)
 
     def empty_patch(self):
         """Clears all live connections from the patcher and audio router."""
@@ -178,28 +409,5 @@ class CueWidget(QWidget):
         self.patchChanged.emit()
         if self._patcher_widget is not None:
             self._patcher_widget.connectionChanged.emit()
-
-    def go_to_first_cue(self):
-        """Switches to the first cue and loads its connections."""
-        cue = self._app.go_to_first_cue()
-        if cue is not None and self._app.cue_list.current_index is not None:
+        else:
             self.refresh_cues()
-            self._notify_cue_changed(self._app.cue_list.current_index)
-
-    def go_to_next_cue(self):
-        """Switches to the next cue and loads its connections."""
-        cue = self._app.go_to_next_cue()
-        if cue is not None and self._app.cue_list.current_index is not None:
-            self.refresh_cues()
-            self._notify_cue_changed(self._app.cue_list.current_index)
-
-    def go_to_previous_cue(self):
-        """Switches to the previous cue and loads its connections."""
-        cue = self._app.go_to_previous_cue()
-        if cue is not None and self._app.cue_list.current_index is not None:
-            self.refresh_cues()
-            self._notify_cue_changed(self._app.cue_list.current_index)
-
-    def _notify_cue_changed(self, index: int):
-        self.cueChanged.emit(index)
-        self.patchChanged.emit()

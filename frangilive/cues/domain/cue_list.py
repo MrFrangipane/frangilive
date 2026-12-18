@@ -5,30 +5,39 @@ from typing import TYPE_CHECKING, Any, Iterator
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
-from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot
-from frangilive.cues.domain.cue import Cue, CueSnapshot
+from frangilive.cues.domain.cue import Cue, CueSnapshot, new_cue_id
+from frangilive.cues.domain.cue_action import CueAction, StateKey
 
 
 @dataclass(frozen=True)
 class CueListSnapshot:
     """Fully immutable snapshot representing an entire cue list's persistent state."""
     cues: tuple[CueSnapshot, ...] = ()
-    current_index: int | None = None
+    live_index: int | None = None
+    standby_index: int | None = None
     midi_clock: MidiClockSnapshot = MidiClockSnapshot()
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cues": [c.to_dict() for c in self.cues],
-            "current_index": self.current_index,
+            "live_index": self.live_index,
+            "standby_index": self.standby_index,
             "midi_clock": self.midi_clock.to_dict(),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CueListSnapshot:
+        if "live_index" in data:
+            live_index, standby_index = data.get("live_index"), data.get("standby_index")
+        else:
+            # Legacy: a single current cue, which was live; GO fires the next one
+            live_index = data.get("current_index")
+            standby_index = live_index + 1 if live_index is not None else None
         return cls(
             cues=tuple(CueSnapshot.from_dict(c) for c in data.get("cues", [])),
-            current_index=data.get("current_index"),
+            live_index=live_index,
+            standby_index=standby_index,
             midi_clock=MidiClockSnapshot.from_dict(data.get("midi_clock", {})),
         )
 
@@ -39,111 +48,153 @@ class CueListSnapshot:
 @dataclass
 class CueList:
     """
-    Manages an ordered list of Cues and tracks the current active cue index.
-    The MIDI clock is project-wide (not per cue) and persisted alongside the cues.
+    An ordered list of cues with two positions:
+    - live: the cue being played (None before the first GO),
+    - standby: the cue GO fires next (None at the end of the list).
+    Selecting a cue moves standby only. The MIDI clock is project-wide and persisted alongside the cues.
     """
     cues: list[Cue] = field(default_factory=list)
-    current_index: int | None = None
+    live_index: int | None = None
+    standby_index: int | None = None
     midi_clock: MidiClock = field(default_factory=MidiClock)
 
     def __post_init__(self):
         self.cues = list(self.cues)
-        if not self.cues:
-            self.current_index = None
-        elif self.current_index is None:
-            self.current_index = 0
-        else:
-            self.current_index = max(0, min(self.current_index, len(self.cues) - 1))
+        self.live_index = self._valid(self.live_index)
+        self.standby_index = self._valid(self.standby_index)
+        if self.standby_index is None:
+            self.standby_index = self._next_of(self.live_index)
 
+    def _valid(self, index: int | None) -> int | None:
+        return index if index is not None and 0 <= index < len(self.cues) else None
+
+    def _next_of(self, index: int | None) -> int | None:
+        return self._valid(0 if index is None else index + 1)
+
+    # -- Positions ------------------------------------------------------------
 
     @property
-    def current_cue(self) -> Cue | None:
-        if self.current_index is not None and 0 <= self.current_index < len(self.cues):
-            return self.cues[self.current_index]
-        return None
+    def live_cue(self) -> Cue | None:
+        return self.cues[self.live_index] if self.live_index is not None else None
 
-    def add_cue(self, cue: Cue) -> Cue:
-        self.cues.append(cue)
-        self.current_index = len(self.cues) - 1
+    @property
+    def standby_cue(self) -> Cue | None:
+        return self.cues[self.standby_index] if self.standby_index is not None else None
+
+    def select(self, index: int) -> Cue | None:
+        """Moves standby to a cue. Fires nothing."""
+        if self._valid(index) is None:
+            return None
+        self.standby_index = index
+        return self.cues[index]
+
+    def go(self) -> Cue | None:
+        """The standby cue becomes live; standby advances to the following cue. Returns the fired cue."""
+        cue = self.standby_cue
+        if cue is None:
+            return None
+        self.live_index = self.standby_index
+        self.standby_index = self._next_of(self.live_index)
         return cue
 
-    def create_cue_from_connections(
-        self, connections: list[AudioConnection], name: str | None = None
-    ) -> Cue:
-        cue_name = name if name is not None else f"Cue {len(self.cues) + 1}"
-        cue = Cue(name=cue_name, connections=connections)
-        return self.add_cue(cue)
-
-    def save_current_cue(self, connections: list[AudioConnection]) -> Cue | None:
-        cue = self.current_cue
-        if cue is not None:
-            cue.set_connections(connections)
-            return cue
-        return None
-
-    def go_to_first_cue(self) -> Cue | None:
-        if not self.cues:
+    def jump(self, index: int) -> Cue | None:
+        """Makes a cue live without GO (recall); standby moves to the following cue."""
+        if self._valid(index) is None:
             return None
-        self.current_index = 0
-        return self.cues[0]
+        self.live_index = index
+        self.standby_index = self._next_of(index)
+        return self.cues[index]
 
-    def go_to_next_cue(self) -> Cue | None:
-        if not self.cues:
-            return None
-        if self.current_index is None:
-            self.current_index = 0
-        elif self.current_index < len(self.cues) - 1:
-            self.current_index += 1
-        return self.cues[self.current_index]
+    def index_of(self, cue: Cue) -> int | None:
+        return next((i for i, c in enumerate(self.cues) if c is cue), None)
 
-    def go_to_previous_cue(self) -> Cue | None:
-        if not self.cues:
-            return None
-        if self.current_index is None:
-            self.current_index = 0
-        elif self.current_index > 0:
-            self.current_index -= 1
-        return self.cues[self.current_index]
+    # -- Tracking -------------------------------------------------------------
 
-    def go_to_cue(self, index: int) -> Cue | None:
-        if 0 <= index < len(self.cues):
-            self.current_index = index
-            return self.cues[index]
-        return None
+    def resolve(self, index: int | None) -> dict[StateKey, CueAction]:
+        """
+        Effective state at a cue: walks cues 0..index, the last action per state key wins.
+        Events are ignored. Keys keep the order they first appeared in.
+        """
+        state: dict[StateKey, CueAction] = {}
+        if self._valid(index) is None:
+            return state
+        for cue in self.cues[:index + 1]:
+            for action in cue.actions:
+                key = action.state_key()
+                if key is not None:
+                    state[key] = action
+        return state
+
+    # -- Editing --------------------------------------------------------------
+
+    def add_cue(self, cue: Cue, index: int | None = None) -> Cue:
+        """Inserts a cue (appends by default). Live and standby keep pointing at the same cues, if any."""
+        index = len(self.cues) if index is None else max(0, min(index, len(self.cues)))
+        self.cues.insert(index, cue)
+        if self.live_index is not None and self.live_index >= index:
+            self.live_index += 1
+        if self.standby_index is not None and self.standby_index >= index:
+            self.standby_index += 1
+        if self.standby_index is None:  # Was at the end of the list: there is a next cue now
+            self.standby_index = self._next_of(self.live_index)
+        return cue
+
+    def next_cue_name(self) -> str:
+        names = {c.name for c in self.cues}
+        number = len(self.cues) + 1
+        while f"Cue {number}" in names:
+            number += 1
+        return f"Cue {number}"
 
     def remove_cue(self, index: int) -> Cue | None:
-        if not (0 <= index < len(self.cues)):
+        """
+        Removes a cue. When it was live, the cue that takes its place (or the previous one at the end of the
+        list) becomes live: the caller recalls it, and standby is the cue after it. Otherwise standby keeps its
+        cue, or moves to the following one.
+        """
+        if self._valid(index) is None:
             return None
         removed = self.cues.pop(index)
-        if not self.cues:
-            self.current_index = None
-        elif self.current_index is not None:
-            if self.current_index >= len(self.cues):
-                self.current_index = len(self.cues) - 1
-            elif self.current_index > index:
-                self.current_index -= 1
+        if self.live_index == index:
+            self.live_index = self._valid(min(index, len(self.cues) - 1))
+            self.standby_index = self._next_of(self.live_index)
+            return removed
+        if self.live_index is not None and self.live_index > index:
+            self.live_index -= 1
+        if self.standby_index is not None:
+            if self.standby_index > index:
+                self.standby_index -= 1
+            elif self.standby_index == index:
+                self.standby_index = self._valid(index)
+        if self.standby_index is None:
+            self.standby_index = self._next_of(self.live_index)
         return removed
-
-    def delete_current_cue(self) -> Cue | None:
-        if self.current_index is None:
-            return None
-        return self.remove_cue(self.current_index)
 
     def clear(self) -> None:
         self.cues.clear()
-        self.current_index = None
+        self.live_index = None
+        self.standby_index = None
+
+    # -- Snapshots ------------------------------------------------------------
 
     def to_snapshot(self) -> CueListSnapshot:
         return CueListSnapshot(
             cues=tuple(cue.to_snapshot() for cue in self.cues),
-            current_index=self.current_index,
+            live_index=self.live_index,
+            standby_index=self.standby_index,
             midi_clock=self.midi_clock.to_snapshot(),
         )
 
     @classmethod
     def from_snapshot(cls, snapshot: CueListSnapshot, library: DeviceLibrary) -> CueList:
-        cues = [Cue.from_snapshot(cs, library) for cs in snapshot.cues]
-        return cls(cues=cues, current_index=snapshot.current_index,
+        cues, ids = [], set()
+        for cue_snapshot in snapshot.cues:
+            cue = Cue.from_snapshot(cue_snapshot, library)
+            if cue.id in ids:
+                cue.id = new_cue_id()
+            ids.add(cue.id)
+            cues.append(cue)
+        return cls(cues=cues, live_index=snapshot.live_index, standby_index=snapshot.standby_index,
                    midi_clock=MidiClock.from_snapshot(snapshot.midi_clock, library))
 
     def __len__(self) -> int:

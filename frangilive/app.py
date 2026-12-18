@@ -1,6 +1,9 @@
 import atexit
+from collections.abc import Iterable
+
 from frangilive.patcher.domain.patcher import Patcher
 from frangilive.cues.domain.cue import Cue
+from frangilive.cues.domain.cue_action import CueAction, StateKey
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
@@ -37,13 +40,13 @@ class FrangiliveApp:
         self.cue_list = loaded_cues if loaded_cues is not None else CueList()
 
         self.manage_connections = ManageConnectionsUseCase(audio_router, self.patcher)
-        self.manage_cues = ManageCuesUseCase(self.cue_list, self.manage_connections, self.patcher)
         self.manage_engine = ManageAudioEngineUseCase(audio_engine)
         self.manage_midi_clock = ManageMidiClockUseCase(
             self.midi_clock_gateway, self.cue_list.midi_clock, self.device_library)
+        self.manage_cues = ManageCuesUseCase(
+            self.cue_list, self.manage_connections, self.patcher, self.manage_midi_clock)
 
-        if self.cue_list.current_cue is not None:
-            self.manage_connections.apply_connections(self.cue_list.current_cue.connections)
+        self.manage_cues.recall_live_cue()
 
         self._auto_save_cues_on_exit = auto_save_cues_on_exit
         if self._auto_save_cues_on_exit:
@@ -56,15 +59,14 @@ class FrangiliveApp:
             self.cue_repo.save_cues(self.cue_list)
 
     def load_cues(self) -> CueList | None:
-        """Loads cues from the repository and activates the current cue if available."""
+        """Loads cues from the repository and recalls the live cue if any."""
         if self.cue_repo is not None:
             loaded = self.cue_repo.load_cues(self.device_library)
             if loaded is not None:
                 self.cue_list = loaded
                 self.manage_cues.cue_list = loaded
-                if self.cue_list.current_cue is not None:
-                    self.manage_connections.apply_connections(self.cue_list.current_cue.connections)
                 self.manage_midi_clock.replace(self.cue_list.midi_clock)
+                self.manage_cues.recall_live_cue()
                 return loaded
         return None
 
@@ -110,7 +112,10 @@ class FrangiliveApp:
         self.manage_midi_clock.stop()
 
     def _save_midi_change(self, changed: bool) -> bool:
-        """The MIDI clock has no cue to store it: persist it right away."""
+        """
+        The MIDI clock setup is not part of a cue: persist it right away.
+        A tempo recalled by a cue goes through ManageCuesUseCase instead and is not saved as the project tempo.
+        """
         if changed and self._auto_save_cues_on_exit:
             self.save_cues()
         return changed
@@ -118,26 +123,52 @@ class FrangiliveApp:
     def empty_patch(self) -> None:
         self.manage_cues.empty_patch()
 
-    def create_cue_from_current_patch(self, name: str | None = None) -> Cue:
-        return self.manage_cues.create_cue_from_current_patch(name=name)
+    # Cue playback
 
-    def save_current_patch_to_current_cue(self) -> Cue | None:
-        return self.manage_cues.save_current_patch_to_current_cue()
+    def go(self) -> Cue | None:
+        """GO: fires the standby cue."""
+        return self.manage_cues.go()
 
-    def delete_current_cue(self) -> Cue | None:
-        return self.manage_cues.delete_current_cue()
+    def select_cue(self, index: int) -> Cue | None:
+        return self.manage_cues.select_cue(index)
 
-    def delete_cue(self, index: int | None = None) -> Cue | None:
-        return self.manage_cues.delete_cue(index)
+    def jump_to_cue(self, index: int) -> Cue | None:
+        return self.manage_cues.jump_to_cue(index)
 
     def go_to_first_cue(self) -> Cue | None:
         return self.manage_cues.go_to_first_cue()
 
-    def go_to_next_cue(self) -> Cue | None:
-        return self.manage_cues.go_to_next_cue()
-
     def go_to_previous_cue(self) -> Cue | None:
         return self.manage_cues.go_to_previous_cue()
 
-    def go_to_cue(self, index: int) -> Cue | None:
-        return self.manage_cues.go_to_cue(index)
+    def is_live_cue_modified(self) -> bool:
+        return self.manage_cues.is_live_cue_modified()
+
+    # Cue editing
+
+    def capture_keys(self, cue: Cue | None = None) -> list[StateKey]:
+        return self.manage_cues.capture_keys(cue)
+
+    def create_cue(self, keys: Iterable[StateKey] | None = None, name: str | None = None) -> Cue:
+        return self.manage_cues.create_cue(keys, name)
+
+    def save_live_cue(self, keys: Iterable[StateKey] | None = None) -> Cue | None:
+        return self.manage_cues.save_live_cue(keys)
+
+    def delete_cue(self, index: int | None = None) -> Cue | None:
+        return self.manage_cues.delete_cue(index)
+
+    def add_cue_action(self, cue: Cue, action: CueAction) -> None:
+        self.manage_cues.add_action(cue, action)
+
+    def remove_cue_action(self, cue: Cue, index: int) -> CueAction | None:
+        return self.manage_cues.remove_action(cue, index)
+
+    def move_cue_action(self, cue: Cue, source: int, destination: int) -> bool:
+        return self.manage_cues.move_action(cue, source, destination)
+
+    def replace_cue_action(self, cue: Cue, index: int, action: CueAction) -> bool:
+        return self.manage_cues.replace_action(cue, index, action)
+
+    def rename_cue(self, cue: Cue, name: str) -> None:
+        self.manage_cues.rename_cue(cue, name)

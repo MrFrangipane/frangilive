@@ -97,11 +97,26 @@ Open [Actions](https://github.com/MrFrangipane/frangilive/actions), select a suc
 
 ## Using Frangilive
 
-Drag between devices in the patcher to create connections. Use the **CUES** sidebar to create and save cues, select a cue, or move between cues during a performance. The app wires configured device ports through its JACK matrix and retries when ports appear.
+Drag between devices in the patcher to create connections. The app wires configured device ports through its JACK matrix and retries when ports appear.
 
-Use the **Audio** / **MIDI** buttons at the top to switch context.
+Use the **Audio** / **MIDI** / **Cue** buttons at the top to switch editor. The tempo (-/+, or tap the value for a big dial) and **Start** / **Stop** are at the top right, in every context. The **CUES** sidebar on the right stays visible in every context.
 
-The MIDI context is a master clock, drawn in the middle of the device circle. Drag from the clock to a device to send it MIDI clock and transport; devices without a MIDI input are greyed out. Tap a wire to choose what that device receives (**Clock**, **Transport**), set its MIDI channel, dial a program and press **Send PC** to send a program change. The **Start** / **Stop** button and the tempo (dial or -/+) are at the top right. The clock ticks continuously (24 per quarter note) so devices follow the tempo while stopped too. The tempo and the wires are saved in `cues.json` as soon as they change; they are not part of cues.
+### Cues
+
+A cue is an ordered list of actions: an audio patch, a tempo, and MIDI program changes (any device with a MIDI input, on any channel). In the **CUES** sidebar:
+
+- The live cue (▶, filled) is what plays. The standby cue (outlined) is what **GO** fires next, shown under the list as **Next**. Tapping a cue makes it standby; it never fires it.
+- **GO** runs the standby cue's actions in order, then standby moves to the following cue. **< Previous** and **|<** recall the state at a cue instead: each patch, tempo and program change as last set by that cue or an earlier one. A program already sent is not sent again.
+- **●** next to ▶ means what plays differs from the live cue.
+- **Save** records what plays into the live cue, and **+ New** makes a new cue after it. Both first show toggles (**Patch**, **Tempo**, **PC** per device) to choose what to record: by default, what the cue already holds for Save and everything for New. Hold **Overwrite** to confirm a save.
+- **Delete Cue** deletes the standby cue (the live one at the end of the list). **Empty Patch** clears the audio patch.
+- **Edit** / **Show** switches modes: Show leaves only **GO**, **< Previous** and cue selection, and makes the Cue editor read-only.
+
+The **Cue** context edits the standby cue: rename it, drag its actions to reorder them, remove them with ✕, adjust tempos, channels and programs with -/+, or add one with **+ Add action** (a patch or tempo is taken from what plays). When an action is set more than once, the last one wins and a warning says so. Tap an action to open the Audio or MIDI context.
+
+A tempo recalled by a cue is not saved as the project tempo; setting the tempo by hand in the MIDI context is.
+
+The MIDI context is a master clock, drawn in the middle of the device circle. Drag from the clock to a device to send it MIDI clock and transport; devices without a MIDI input are greyed out. Tap a wire to choose what that device receives (**Clock**, **Transport**), set its MIDI channel, dial a program and press **Send PC** to send a program change. The tap-a-wire controls are in the left column; **Start** / **Stop** and the tempo are in the top bar. The clock ticks continuously (24 per quarter note) so devices follow the tempo while stopped too. The project tempo and the wires are saved in `cues.json` as soon as they change. The wires are not part of cues; a tempo or a program change can be, as a cue action. **Save** records the last program sent to each device.
 
 The MIDI inputs are:
 
