@@ -43,6 +43,7 @@ class PatcherWidgetConfig:
     wire_label_padding: float = 3.0
     
     node_background_color: str = "#282C34"
+    node_disabled_opacity: float = 0.3
     node_border_color: str = "#4B5263"
     node_border_width: float = 1.5
     node_hover_border_color: str = "#98C379"

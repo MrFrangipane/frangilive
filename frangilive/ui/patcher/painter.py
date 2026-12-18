@@ -56,7 +56,7 @@ class PatcherPainterMixin:
         center_x = self._canvas_center().x()
         center_y = self.height() / 2.0
         margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
-        radius = max(self._config.min_layout_radius, min(self.width() - self._wire_inspector.width(), self.height()) / 2.0 - margin)
+        radius = max(self._config.min_layout_radius, min(self.width() - self._inspector_width(), self.height()) / 2.0 - margin)
 
         pen = QPen(QColor(*self._config.background_circle_color))
         pen.setWidth(self._config.background_circle_width)
@@ -80,13 +80,13 @@ class PatcherPainterMixin:
         # If there's only one connection, and it's a default->default connection, skip the label
         if len(connections) == 1:
             c = connections[0]
-            is_src_default = c.source_port == c.source_instrument.get_default_output()
-            is_tgt_default = c.target_port == c.target_instrument.get_default_input()
+            is_src_default = c.source_port == self._default_output(c.source_instrument)
+            is_tgt_default = c.target_port == self._default_input(c.target_instrument)
             if is_src_default and is_tgt_default:
                 return ""
 
-        src_has_multiple = len(src_inst.outputs) > 1
-        tgt_has_multiple = len(tgt_inst.inputs) > 1
+        src_has_multiple = len(self._outputs(src_inst)) > 1
+        tgt_has_multiple = len(self._inputs(tgt_inst)) > 1
 
         if not src_has_multiple and not tgt_has_multiple:
             return "" if len(connections) == 1 else f"{len(connections)} Cables"
@@ -444,6 +444,7 @@ class PatcherPainterMixin:
                 border_color = QColor(self._config.node_connected_border_color)
                 border_width = self._config.node_connected_border_width
 
+            painter.setOpacity(1.0 if self._is_device_enabled(instrument) else self._config.node_disabled_opacity)
             painter.setPen(QPen(border_color, border_width))
             painter.setBrush(QBrush(bg_color))
             painter.drawPath(node_shape(rect))
@@ -483,3 +484,5 @@ class PatcherPainterMixin:
                     painter.drawImage(icon_rect, icon)
                 elif hasattr(icon, "render"):
                     icon.render(painter, icon_rect)
+
+            painter.setOpacity(1.0)

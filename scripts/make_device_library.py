@@ -4,6 +4,7 @@ from importlib.resources import files, as_file
 
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 
 
@@ -58,7 +59,9 @@ if __name__ == "__main__":
                     AudioPort("Track 7", "Digitakt:Track 7"),
                     AudioPort("Track 8", "Digitakt:Track 8"),
                 ],
-                icon_name="digitakt.svg"
+                icon_name="digitakt.svg",
+                midi_inputs=[MidiPort("USB", "Digitakt")],
+                midi_outputs=[MidiPort("USB", "Digitakt")],
             ),
             AudioInstrument(
                 name="Syntakt",
@@ -77,7 +80,9 @@ if __name__ == "__main__":
                     AudioPort("Track 11", "Syntakt:Track 11"),
                     AudioPort("Track 12", "Syntakt:Track 12"),
                 ],
-                icon_name="syntakt.svg"
+                icon_name="syntakt.svg",
+                midi_inputs=[MidiPort("USB", "Syntakt")],
+                midi_outputs=[MidiPort("USB", "Syntakt")],
             ),
             AudioInstrument(
                 name="Digitone",
@@ -88,7 +93,9 @@ if __name__ == "__main__":
                     AudioPort("Track 3", "Digitone:Track 3 L", "Digitone:Track 3 R"),
                     AudioPort("Track 4", "Digitone:Track 4 L", "Digitone:Track 4 R"),
                 ],
-                icon_name="digitone.svg"
+                icon_name="digitone.svg",
+                midi_inputs=[MidiPort("USB", "Digitone")],
+                midi_outputs=[MidiPort("USB", "Digitone")],
             ),
             AudioInstrument(
                 name="Time Factor",

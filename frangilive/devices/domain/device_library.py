@@ -14,6 +14,10 @@ class DeviceLibrary:
         return self._audio_instruments_index.get(name)
 
     @property
+    def instruments_with_midi(self) -> list[AudioInstrument]:
+        return [i for i in self.audio_instruments if i.has_midi]
+
+    @property
     def instruments_with_output(self) -> list[AudioInstrument]:
         return [i for i in self.audio_instruments if i.outputs]
 

@@ -1,12 +1,16 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
+import logging
 from typing import TYPE_CHECKING, Any, Iterator
 
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.patcher.domain.midi_connection import MidiConnection, MidiConnectionSnapshot
 from frangilive.cues.domain.cue import Cue, CueSnapshot
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -14,11 +18,13 @@ class CueListSnapshot:
     """Fully immutable snapshot representing an entire cue list's persistent state."""
     cues: tuple[CueSnapshot, ...] = ()
     current_index: int | None = None
+    midi_connections: tuple[MidiConnectionSnapshot, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cues": [c.to_dict() for c in self.cues],
             "current_index": self.current_index,
+            "midi_connections": [c.to_dict() for c in self.midi_connections],
         }
 
     @classmethod
@@ -26,6 +32,7 @@ class CueListSnapshot:
         return cls(
             cues=tuple(CueSnapshot.from_dict(c) for c in data.get("cues", [])),
             current_index=data.get("current_index"),
+            midi_connections=tuple(MidiConnectionSnapshot.from_dict(c) for c in data.get("midi_connections", [])),
         )
 
     def to_cue_list(self, library: DeviceLibrary) -> CueList:
@@ -36,12 +43,15 @@ class CueListSnapshot:
 class CueList:
     """
     Manages an ordered list of Cues and tracks the current active cue index.
+    MIDI connections are project-wide (not per cue) and persisted alongside the cues.
     """
     cues: list[Cue] = field(default_factory=list)
     current_index: int | None = None
+    midi_connections: list[MidiConnection] = field(default_factory=list)
 
     def __post_init__(self):
         self.cues = list(self.cues)
+        self.midi_connections = list(self.midi_connections)
         if not self.cues:
             self.current_index = None
         elif self.current_index is None:
@@ -131,12 +141,19 @@ class CueList:
         return CueListSnapshot(
             cues=tuple(cue.to_snapshot() for cue in self.cues),
             current_index=self.current_index,
+            midi_connections=tuple(c.to_snapshot() for c in self.midi_connections),
         )
 
     @classmethod
     def from_snapshot(cls, snapshot: CueListSnapshot, library: DeviceLibrary) -> CueList:
         cues = [Cue.from_snapshot(cs, library) for cs in snapshot.cues]
-        return cls(cues=cues, current_index=snapshot.current_index)
+        midi_connections = []
+        for cs in snapshot.midi_connections:
+            try:
+                midi_connections.append(MidiConnection.from_snapshot(cs, library))
+            except ValueError as e:
+                _logger.warning("Skipping MIDI connection: %s", e)
+        return cls(cues=cues, current_index=snapshot.current_index, midi_connections=midi_connections)
 
     def __len__(self) -> int:
         return len(self.cues)

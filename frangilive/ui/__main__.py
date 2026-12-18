@@ -1,7 +1,7 @@
 import logging
 import sys
 
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication
 from pyside6helpers.main_window import MainWindow
 from pyside6helpers import css
 
@@ -11,13 +11,16 @@ from frangilive.app import FrangiliveApp
 
 if sys.platform == "linux":
     from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
+    from frangilive.midi.infrastructure.jack_midi_router import JackMidiRouter
     audio_system = JackAudioSystem()
+    midi_router = JackMidiRouter()
 else:
     from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
+    from frangilive.midi.infrastructure.mock_midi_router import MockMidiRouter
     audio_system = MockAudioSystem()
+    midi_router = MockMidiRouter()
 
-from frangilive.ui.cues.cue_widget import CueWidget
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.main_widget import MainWidget
 
 
 if __name__ == "__main__":
@@ -29,7 +32,8 @@ if __name__ == "__main__":
         device_repo=JsonDeviceRepository(),
         audio_router=audio_system,
         audio_engine=audio_system,
-        midi_gateway=MidoMidiGateway()
+        midi_gateway=MidoMidiGateway(),
+        midi_router=midi_router,
     )
 
     # Start the audio engine
@@ -42,6 +46,7 @@ if __name__ == "__main__":
     frangilive_app.manage_connections.clear_all_connections()
     if frangilive_app.cue_list.current_cue is not None:
         frangilive_app.manage_connections.apply_connections(frangilive_app.cue_list.current_cue.connections)
+    frangilive_app.midi_router.start()
 
     #
     # Ui
@@ -51,16 +56,7 @@ if __name__ == "__main__":
     app.aboutToQuit.connect(frangilive_app.save_cues)
     css.load_onto(app, "dark-touch.qss")
 
-    main_container = QWidget()
-    main_layout = QHBoxLayout(main_container)
-    main_layout.setContentsMargins(0, 0, 0, 0)
-    main_layout.setSpacing(0)
-
-    patcher_widget = PatcherWidget(app=frangilive_app)
-    cue_widget = CueWidget(app=frangilive_app, patcher_widget=patcher_widget)
-
-    main_layout.addWidget(patcher_widget, stretch=1)
-    main_layout.addWidget(cue_widget, stretch=0)
+    main_container = MainWidget(app=frangilive_app)
 
     window = MainWindow()
     if sys.platform != "linux":
