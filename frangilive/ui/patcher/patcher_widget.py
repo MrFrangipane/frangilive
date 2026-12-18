@@ -5,10 +5,12 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainterPath, QImage
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QComboBox, QLabel, QMenu, QPushButton, QSlider, QVBoxLayout, QWidget
 from importlib.resources import files, as_file
+from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import (
     node_shape,
@@ -84,8 +86,9 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _init_wire_inspector(self):
         self._wire_inspector = QWidget(self)
-        self._wire_inspector.setFixedWidth(140)
+        self._wire_inspector.setFixedWidth(132 + GUTTER)  # Narrow: the canvas gets the room
         layout = QVBoxLayout(self._wire_inspector)
+        layout.setContentsMargins(0, 0, GUTTER, 0)  # Gutter before the canvas
         self._source_label = QLabel()
         self._target_label = QLabel()
         self._source_port_combo = QComboBox()
@@ -105,7 +108,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._level_slider.valueChanged.connect(self._set_selected_level)
         layout.addWidget(self._level_slider, 1, Qt.AlignHCenter)
         self._delete_wire_button = QPushButton("Delete wire")
-        self._delete_wire_button.setProperty("accent", 2)
+        set_style_property(self._delete_wire_button, "accent", "2")
         self._delete_wire_button.clicked.connect(self._delete_selected_connection)
         layout.addWidget(self._delete_wire_button)
         self._wire_inspector.show()
@@ -627,23 +630,6 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     def _show_device_config(self, device: AudioInstrument):
         """Opens port selection menu to customize default input or output."""
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #21252B;
-                color: #ECEFF4;
-                border: 1px solid #4B5263;
-                font-size: 13px;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 8px 20px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #3E4452;
-                color: #61AFEF;
-            }
-        """)
 
         menu.addSection(f"{device.name} Ports")
 

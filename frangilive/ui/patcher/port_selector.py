@@ -5,7 +5,10 @@ from PySide6.QtWidgets import (
     QScrollArea, QWidget, QGridLayout, QSizePolicy
 )
 
+from pyside6helpers.css import set_style_property
+
 from frangilive.ui.patcher.config import PatcherWidgetConfig
+from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
 
 class PortSelectorDialog(QDialog):
@@ -32,56 +35,7 @@ class PortSelectorDialog(QDialog):
 
         self._selected_port: str | None = None
 
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #21252B;
-                border: 2px solid #61AFEF;
-                border-radius: 12px;
-            }
-            QLabel#title {
-                color: #ECEFF4;
-                font-size: 16px;
-                font-weight: bold;
-                padding: 4px;
-            }
-            QLabel#subtitle {
-                color: #ABB2BF;
-                font-size: 12px;
-                padding-bottom: 4px;
-            }
-            QPushButton.port-btn {
-                background-color: #2C313A;
-                color: #ECEFF4;
-                border: 1px solid #4B5263;
-                border-radius: 8px;
-                padding: 8px 12px;
-                font-size: 13px;
-                min-height: 42px;
-                text-align: center;
-            }
-            QPushButton.port-btn:hover, QPushButton.port-btn:pressed {
-                background-color: #3E4452;
-                border-color: #61AFEF;
-            }
-            QPushButton.port-btn-default {
-                background-color: #2D3748;
-                border: 2px solid #98C379;
-                color: #98C379;
-                font-weight: bold;
-            }
-            QPushButton#cancel-btn {
-                background-color: #E06C75;
-                color: #FFFFFF;
-                border-radius: 8px;
-                padding: 8px 16px;
-                font-size: 13px;
-                min-height: 38px;
-                font-weight: bold;
-            }
-            QPushButton#cancel-btn:hover {
-                background-color: #BE5046;
-            }
-        """)
+        set_style_property(self, "role", "popup")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(
@@ -95,12 +49,12 @@ class PortSelectorDialog(QDialog):
         # Header
         title_type = "Output" if is_output else "Input"
         title_label = QLabel(f"{instrument_name} — Select {title_type} Port", self)
-        title_label.setObjectName("title")
+        set_style_property(title_label, "role", "title")
         title_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(title_label)
 
         sub_label = QLabel("Tap a port to select", self)
-        sub_label.setObjectName("subtitle")
+        set_style_property(sub_label, "role", "header")
         sub_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(sub_label)
 
@@ -108,10 +62,8 @@ class PortSelectorDialog(QDialog):
         scroll_area = QScrollArea(self)
         scroll_area.setWidgetResizable(True)
         scroll_area.setFrameShape(QScrollArea.NoFrame)
-        scroll_area.setStyleSheet("background: transparent;")
 
         container = QWidget()
-        container.setStyleSheet("background: transparent;")
         grid = QGridLayout(container)
         grid.setSpacing(self._config.port_selector_grid_spacing)
         grid.setContentsMargins(
@@ -128,9 +80,11 @@ class PortSelectorDialog(QDialog):
 
         for idx, port_name in enumerate(port_names):
             btn = QPushButton(port_name, container)
-            btn.setProperty("class", "port-btn")
+            btn.setMinimumHeight(BUTTON_HEIGHT)
             if port_name == current_default:
-                btn.setProperty("class", "port-btn port-btn-default")
+                # Current default: shown as a checked toggle
+                btn.setCheckable(True)
+                btn.setChecked(True)
                 btn.setText(f"★ {port_name}")
 
             btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -144,7 +98,7 @@ class PortSelectorDialog(QDialog):
 
         # Cancel button
         cancel_btn = QPushButton("Cancel", self)
-        cancel_btn.setObjectName("cancel-btn")
+        cancel_btn.setMinimumHeight(BUTTON_HEIGHT)
         cancel_btn.clicked.connect(self.reject)
         layout.addWidget(cancel_btn)
 

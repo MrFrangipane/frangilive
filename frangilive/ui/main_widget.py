@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QStackedWi
 from frangilive.app import FrangiliveApp
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, CueEditorWidget
 from frangilive.ui.cues.cue_widget import CueWidget
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.midi.midi_clock_widget import MidiClockWidget
 from frangilive.ui.midi.transport_bar import TransportBar
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -28,12 +29,14 @@ class MainWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        # Same gutters as the cue sidebar: the editor's top edge lines up with the cue list
         editor = QVBoxLayout()
-        editor.setContentsMargins(0, 0, 0, 0)
-        editor.setSpacing(0)
+        editor.setContentsMargins(GUTTER, GUTTER, 0, GUTTER)  # The sidebar has its own left gutter
+        editor.setSpacing(GUTTER)
 
         top_bar = QHBoxLayout()
-        top_bar.setContentsMargins(8, 8, 8, 0)
+        top_bar.setContentsMargins(0, 0, 0, 0)
+        top_bar.setSpacing(GUTTER)
         self._context_buttons = QButtonGroup(self)
         self._context_buttons.setExclusive(True)
         for index, text in ((self.AUDIO, "Audio"), (self.MIDI, "MIDI"), (self.CUE, "Cue")):

@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 
+from frangilive.ui.metrics import CANVAS_RADIUS
 from frangilive.ui.patcher.geometry import (
     MIN_CABLE_LENGTH,
     find_non_overlapping_label_rect,
@@ -38,7 +39,11 @@ class PatcherPainterMixin:
         painter.setRenderHint(QPainter.TextAntialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
-        painter.fillRect(self.rect(), QColor(self._config.background_color))
+        # The canvas only: the wire panel sits on the window background
+        canvas = QRectF(self.rect()).adjusted(self._inspector_width(), 0, 0, 0)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(self._config.background_color))
+        painter.drawRoundedRect(canvas, CANVAS_RADIUS, CANVAS_RADIUS)
 
         node_rects = self._calculate_node_rects()
 

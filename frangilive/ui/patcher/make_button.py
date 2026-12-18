@@ -3,14 +3,11 @@ from PySide6.QtWidgets import QPushButton, QSizePolicy
 from frangilive.ui.widgets import ConfirmButton
 
 
-def make_button(text: str, checkable=True, confirm=False, color=None):
+def make_button(text: str, checkable=True, confirm=False):
     if confirm:
         button = ConfirmButton(text)
     else:
         button = QPushButton(text)
-
-    if color is not None:
-        button.setStyleSheet(f"background-color: {color};")
 
     button.setMinimumWidth(120)
     button.setCheckable(checkable)

@@ -1,6 +1,8 @@
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QDial, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from pyside6helpers.css import set_style_property
+
 from frangilive.app import FrangiliveApp
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
 from frangilive.ui.widgets import Stepper
@@ -15,13 +17,12 @@ class _TempoDialPopup(QFrame):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent, Qt.WindowType.Popup)
-        self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.setStyleSheet("_TempoDialPopup { border: 1px solid #4B5263; border-radius: 6px; }")
+        set_style_property(self, "role", "popup")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setContentsMargins(0, 0, 0, 0)  # The popup role pads
         self.value_label = QLabel()
         self.value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.value_label.setStyleSheet("font-size: 16pt; font-weight: bold;")
+        set_style_property(self.value_label, "role", "value")
         layout.addWidget(self.value_label)
         self.dial = QDial()
         self.dial.setRange(int(MIN_BPM), int(MAX_BPM))
@@ -79,7 +80,7 @@ class TransportBar(QWidget):
         # Far right, away from the context buttons
         self.play_button = QPushButton()
         self.play_button.setCheckable(True)
-        self.play_button.setProperty("accent", 1)
+        set_style_property(self.play_button, "accent", "1")
         self.play_button.setMinimumSize(104, BUTTON_HEIGHT)
         self.play_button.clicked.connect(self._toggle_transport)
         layout.addWidget(self.play_button)

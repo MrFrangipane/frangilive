@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.cues.domain.cue import Cue
@@ -25,6 +26,7 @@ from frangilive.cues.domain.cue_action import (
     SetTempo,
 )
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.cues.labels import action_icon, action_summary, key_label
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
@@ -48,14 +50,14 @@ class _ActionRow(QWidget):
         self.icon_label = QLabel(action_icon(action))
         self.icon_label.setFixedWidth(44)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_label.setStyleSheet("font-size: 14pt;")
+        set_style_property(self.icon_label, "role", "icon")
         layout.addWidget(self.icon_label)
 
         self.summary_button = QPushButton(action_summary(action))
         self.summary_button.setMinimumWidth(80)
         self.summary_button.setFlat(True)
         self.summary_button.setMinimumHeight(BUTTON_HEIGHT)
-        self.summary_button.setStyleSheet("text-align: left; padding-left: 6px;")
+        set_style_property(self.summary_button, "align", "left")
         self.summary_button.clicked.connect(
             lambda: self.editorRequested.emit(AUDIO_EDITOR if isinstance(self.action, ApplyAudioPatch) else MIDI_EDITOR))
         layout.addWidget(self.summary_button, 1)
@@ -70,7 +72,7 @@ class _ActionRow(QWidget):
 
         self.remove_button = QPushButton("✕")
         self.remove_button.setFixedSize(BUTTON_HEIGHT, BUTTON_HEIGHT)
-        self.remove_button.setProperty("accent", 2)
+        set_style_property(self.remove_button, "accent", "2")
         self.remove_button.clicked.connect(self.removeRequested.emit)
         layout.addWidget(self.remove_button)
 
@@ -107,12 +109,12 @@ class CueEditorWidget(QWidget):
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 0, 0, 0)  # The main widget's gutters
+        layout.setSpacing(GUTTER)
 
         header = QHBoxLayout()
         self._index_label = QLabel()
-        self._index_label.setStyleSheet("font-weight: bold; font-size: 14pt;")
+        set_style_property(self._index_label, "role", "title")
         header.addWidget(self._index_label)
         self._name_edit = QLineEdit()
         self._name_edit.setMinimumHeight(BUTTON_HEIGHT)
@@ -122,15 +124,17 @@ class CueEditorWidget(QWidget):
 
         self._warning_label = QLabel()
         self._warning_label.setWordWrap(True)
-        self._warning_label.setStyleSheet("color: #E5C07B;")
+        set_style_property(self._warning_label, "role", "warning")
         self._warning_label.hide()
         layout.addWidget(self._warning_label)
 
         self._action_list = QListWidget()
+        self._action_list.setObjectName("cueActions")  # See frangilive.qss
         self._action_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self._action_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self._action_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._action_list.setStyleSheet("QListWidget::item { border-bottom: 1px solid #3E4452; }")
+        # set_style_property() calls update(), which needs an index on item views (pyside6helpers 0.9.0)
+        self._action_list.setProperty("separators", "1")  # Not polished yet: no need to re-polish
         self._action_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._action_list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self._action_list.model().rowsMoved.connect(self._on_rows_moved)
@@ -192,7 +196,7 @@ class CueEditorWidget(QWidget):
             row.edited.connect(lambda new_action, r=row: self._on_row_edited(r, new_action))
             row.removeRequested.connect(lambda r=row: self.remove_action(self._row_index(r)))
             row.editorRequested.connect(self.editorRequested.emit)
-            item.setSizeHint(QSize(0, row.sizeHint().height()))
+            item.setSizeHint(QSize(0, row.sizeHint().height() + 1))  # + separator line
             self._action_list.addItem(item)
             self._action_list.setItemWidget(item, row)
 

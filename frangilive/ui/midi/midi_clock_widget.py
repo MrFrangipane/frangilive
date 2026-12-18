@@ -4,9 +4,12 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QSignalBlocker
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from pyside6helpers.css import set_style_property
+
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.midi_port import MidiPort
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -17,8 +20,7 @@ from frangilive.ui.widgets.stepper import BUTTON_HEIGHT as _BUTTON_HEIGHT
 CLOCK_NODE = AudioInstrument(name="Clock")
 CLOCK_PORT = MidiPort("Clock", "")
 
-_PANEL_WIDTH = 190
-_MARGIN = 9
+_PANEL_WIDTH = 190  # Gutter excluded
 
 
 @dataclass(frozen=True)
@@ -136,9 +138,9 @@ class MidiClockWidget(PatcherWidget):
 
     def _init_wire_inspector(self):
         self._wire_inspector = QWidget(self)
-        self._wire_inspector.setFixedWidth(_PANEL_WIDTH + 2 * _MARGIN)
+        self._wire_inspector.setFixedWidth(_PANEL_WIDTH + GUTTER)
         layout = QVBoxLayout(self._wire_inspector)
-        layout.setContentsMargins(_MARGIN, _MARGIN, _MARGIN, _MARGIN)
+        layout.setContentsMargins(0, 0, GUTTER, 0)  # Gutter before the canvas
         self._target_label = QLabel()
         self._target_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self._target_label)
@@ -166,7 +168,7 @@ class MidiClockWidget(PatcherWidget):
         layout.addStretch(1)
 
         self._delete_wire_button = QPushButton("Delete wire")
-        self._delete_wire_button.setProperty("accent", 2)
+        set_style_property(self._delete_wire_button, "accent", "2")
         self._delete_wire_button.setMinimumHeight(_BUTTON_HEIGHT)
         self._delete_wire_button.clicked.connect(self._delete_selected_connection)
         layout.addWidget(self._delete_wire_button)

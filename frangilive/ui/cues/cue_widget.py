@@ -1,5 +1,5 @@
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import Property, QEvent, QObject, QPoint, QRect, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -17,11 +17,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pyside6helpers.css import set_style_property
+
 from frangilive.app import FrangiliveApp
 from frangilive.cues.domain.cue_action import StateKey
 from frangilive.ui.cues.labels import cue_badges, cue_row_body, cue_row_mark, cue_row_text, cue_title, key_label
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.widgets import ConfirmButton
+from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
 _ROW_HEIGHT = 44
 
@@ -34,30 +38,61 @@ LONG_PRESS_MS = 1000  # Holding a row this long fires it
 _MARK_WIDTH = 26
 _ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
 
-_LIVE_FILL = QColor("#2F5D3A")
-_STANDBY_OUTLINE = QColor("#61AFEF")
-_TEXT = QColor("#DCDFE4")
-_HOLD_FILL = QColor(97, 175, 239, 90)
+_HOLD_ALPHA = 90
+
+
+class CueListWidget(QListWidget):
+    """Cue rows colours, set by the app QSS layer (qproperty-liveColor, qproperty-standbyColor)"""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._live_color = QColor(29, 124, 50)  # Fallbacks when no theme is loaded
+        self._standby_color = QColor(56, 157, 201)
+
+    def _get_live_color(self) -> QColor:
+        return self._live_color
+
+    def _set_live_color(self, color) -> None:
+        self._live_color = QColor(color)
+        self.viewport().update()
+
+    def _get_standby_color(self) -> QColor:
+        return self._standby_color
+
+    def _set_standby_color(self, color) -> None:
+        self._standby_color = QColor(color)
+        self.viewport().update()
+
+    liveColor = Property(QColor, _get_live_color, _set_live_color)
+    standbyColor = Property(QColor, _get_standby_color, _set_standby_color)
 
 
 class _CueRowDelegate(QStyledItemDelegate):
     """Live cue: filled row. Standby cue: outlined row. A cue can be both."""
 
+    def __init__(self, cue_list: CueListWidget):
+        super().__init__(cue_list)
+        self._cue_list = cue_list
+
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        live_color = self._cue_list.liveColor
+        standby_color = self._cue_list.standbyColor
+        hold_color = QColor(standby_color)
+        hold_color.setAlpha(_HOLD_ALPHA)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = option.rect.adjusted(2, 2, -2, -2)
         if index.data(LIVE_ROLE):
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(_LIVE_FILL)
+            painter.setBrush(live_color)
             painter.drawRoundedRect(rect, 4, 4)
         hold = index.data(HOLD_ROLE) or 0.0
         if hold > 0:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(_HOLD_FILL)
+            painter.setBrush(hold_color)
             painter.drawRoundedRect(QRect(rect.left(), rect.top(), round(rect.width() * hold), rect.height()), 4, 4)
         if index.data(STANDBY_ROLE):
-            painter.setPen(QPen(_STANDBY_OUTLINE, 2))
+            painter.setPen(QPen(standby_color, 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 4, 4)
         font = QFont(option.font)
@@ -67,7 +102,7 @@ class _CueRowDelegate(QStyledItemDelegate):
             font.setPixelSize(max(1, round(font.pixelSize() * _ROW_FONT_SCALE)))
         font.setBold(bool(index.data(LIVE_ROLE)))
         painter.setFont(font)
-        painter.setPen(_TEXT)
+        painter.setPen(option.palette.color(QPalette.ColorRole.Text))
         mark_rect = QRect(rect.left() + 8, rect.top(), _MARK_WIDTH, rect.height())
         painter.drawText(mark_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, index.data(MARK_ROLE) or "")
         text_rect = QRect(mark_rect.right(), rect.top(), rect.right() - 8 - mark_rect.right(), rect.height())
@@ -136,20 +171,22 @@ class CueWidget(QWidget):
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(GUTTER, GUTTER, GUTTER, GUTTER)
+        layout.setSpacing(GUTTER)
 
         header = QHBoxLayout()
         title_label = QLabel("CUES")
+        set_style_property(title_label, "role", "header")
         header.addWidget(title_label, 1)
         self._btn_edit_mode = QPushButton("Edit")
         self._btn_edit_mode.setCheckable(True)
+        self._btn_edit_mode.setMinimumHeight(BUTTON_HEIGHT)  # As the top bar: the cue list lines up with the editor
         self._btn_edit_mode.setChecked(self._edit_mode)
         self._btn_edit_mode.toggled.connect(self.set_edit_mode)
         header.addWidget(self._btn_edit_mode)
         layout.addLayout(header)
 
-        self._cue_list_widget = QListWidget(self)
+        self._cue_list_widget = CueListWidget(self)
         self._cue_list_widget.setItemDelegate(_CueRowDelegate(self._cue_list_widget))
         self._cue_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._cue_list_widget.setMinimumHeight(2 * _ROW_HEIGHT + 12)
@@ -185,11 +222,11 @@ class CueWidget(QWidget):
         self._btn_capture_cancel.clicked.connect(self.close_capture)
         capture_buttons.addWidget(self._btn_capture_cancel)
         self._btn_capture_overwrite = ConfirmButton("Overwrite", confirm_text="Overwrite ?", parent=self)
-        self._btn_capture_overwrite.setProperty("accent", 1)
+        set_style_property(self._btn_capture_overwrite, "accent", "1")
         self._btn_capture_overwrite.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_overwrite)
         self._btn_capture_create = QPushButton("Create")
-        self._btn_capture_create.setProperty("accent", 1)
+        set_style_property(self._btn_capture_create, "accent", "1")
         self._btn_capture_create.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_create)
         capture_layout.addLayout(capture_buttons)
@@ -207,11 +244,11 @@ class CueWidget(QWidget):
         self._btn_save.clicked.connect(lambda: self.open_capture("save"))
         edit_layout.addWidget(self._btn_save, 0, 1)
         self._btn_delete = ConfirmButton("Delete Cue", confirm_text="Delete ?", parent=self)
-        self._btn_delete.setProperty("accent", 2)
+        set_style_property(self._btn_delete, "accent", "2")
         self._btn_delete.clicked.connect(self.delete_cue)
         edit_layout.addWidget(self._btn_delete, 1, 0)
         self._btn_empty = ConfirmButton("Empty Patch", confirm_text="Clear ?", parent=self)
-        self._btn_empty.setProperty("accent", 2)
+        set_style_property(self._btn_empty, "accent", "2")
         self._btn_empty.clicked.connect(self.empty_patch)
         edit_layout.addWidget(self._btn_empty, 1, 1)
         layout.addWidget(self._edit_controls)
@@ -227,7 +264,7 @@ class CueWidget(QWidget):
         layout.addLayout(navigation)
 
         self._btn_go = QPushButton("GO", self)
-        self._btn_go.setProperty("accent", 1)
+        set_style_property(self._btn_go, "accent", "1")
         self._btn_go.pressed.connect(self.go)
         layout.addWidget(self._btn_go)
 

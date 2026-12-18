@@ -1,0 +1,15 @@
+/*
+Frangilive app layer, appended after pyside6helpers' dark-touch.qss (see frangilive.ui.__main__)
+Theme tokens (live, selection, warning...) are available as placeholders, see pyside6helpers.css.theme_tokens(). Keep widget styling here, not in setStyleSheet() calls
+*/
+
+/* Cue list rows are painted by a delegate, it reads its colours from the list */
+CueListWidget {
+  qproperty-liveColor: {{ live }};
+  qproperty-standbyColor: {{ selection }};
+}
+
+/* Cue actions are row widgets: item padding would inset (and clip) them */
+QListWidget#cueActions::item {
+  padding: 0px;
+}
