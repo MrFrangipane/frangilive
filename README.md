@@ -112,7 +112,7 @@ A cue is an ordered list of actions: an audio patch, a tempo, and MIDI program c
 - **Delete Cue** deletes the standby cue (the live one at the end of the list). **Empty Patch** clears the audio patch.
 - **Edit** / **Show** switches modes: Show leaves only **GO**, **< Previous** and cue selection, and makes the Cue editor read-only.
 
-The **Cue** context edits the standby cue: rename it, drag its actions to reorder them, remove them with ✕, adjust tempos, channels and programs with -/+, or add one with **+ Add action** (a patch or tempo is taken from what plays). When an action is set more than once, the last one wins and a warning says so. Tap an action to open the Audio or MIDI context.
+The **Cue** context edits the standby cue: rename it, give it a colour (the swatch next to its name; shown as a stripe in the cue list), drag its actions to reorder them, remove them with ✕, adjust tempos, channels and programs with -/+, or add one with **+ Add action** (a patch or tempo is taken from what plays). When an action is set more than once, the last one wins and a warning says so. Tap an action to open the Audio or MIDI context.
 
 A tempo recalled by a cue is not saved as the project tempo; setting the tempo by hand in the MIDI context is.
 

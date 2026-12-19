@@ -22,8 +22,10 @@ from PySide6.QtWidgets import (
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
+from frangilive.cues.domain.cue import CueColor
 from frangilive.cues.domain.cue_action import StateKey
 from frangilive.ui import icons
+from frangilive.ui.cues.colors import cue_color
 from frangilive.ui.cues.badges import BadgeColumns, CueBadgesWidget, paint_badges
 from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_label
 from frangilive.ui.metrics import GUTTER
@@ -40,10 +42,12 @@ MODIFIED_ROLE = Qt.ItemDataRole.UserRole + 3  # Live cue only: what plays differ
 TITLE_ROLE = Qt.ItemDataRole.UserRole + 4  # '3. Verse'
 HOLD_ROLE = Qt.ItemDataRole.UserRole + 5  # Long press progress, 0 to 1
 BADGES_ROLE = Qt.ItemDataRole.UserRole + 6  # CueBadges, drawn in columns under the title
+COLOR_ROLE = Qt.ItemDataRole.UserRole + 7  # CueColor, drawn as a stripe on the left; None for none
 LONG_PRESS_MS = 1000  # Holding a row this long fires it
 _MARK_WIDTH = 30  # Live icon and modified dot, in their own column so cue titles line up
 _MARK_ICON_SIZE = 14
 _MODIFIED_DOT_SIZE = 7
+_COLOR_STRIPE_WIDTH = 5  # Within the row's left margin, before the live mark
 _ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
 
 _HOLD_ALPHA = 90
@@ -80,7 +84,7 @@ class CueListWidget(QListWidget):
 
 class _CueRowDelegate(QStyledItemDelegate):
     """
-    Live cue: filled row, play icon. Standby cue: outlined row. A cue can be both.
+    Live cue: filled row, play icon. Standby cue: outlined row. A cue can be both. Its colour: a stripe on the left.
     Live mark, then two lines: title (elided), badges under it, aligned across rows.
     """
 
@@ -117,6 +121,13 @@ class _CueRowDelegate(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(hold_color)
             painter.drawRoundedRect(QRect(rect.left(), rect.top(), round(rect.width() * hold), rect.height()), 4, 4)
+        # Item data comes back from Qt as a plain str, not the CueColor it was given
+        color_name = index.data(COLOR_ROLE)
+        if (color := cue_color(CueColor(color_name) if color_name else None)) is not None:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawRoundedRect(QRect(rect.left() + 2, rect.top() + 4, _COLOR_STRIPE_WIDTH, rect.height() - 8),
+                                    2, 2)
         if index.data(STANDBY_ROLE):
             painter.setPen(QPen(standby_color, 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -383,6 +394,7 @@ class CueWidget(QWidget):
             item.setText(cue_row_text(i, cue, live=live, modified=modified))
             item.setData(TITLE_ROLE, cue_title(i, cue))
             item.setData(BADGES_ROLE, all_badges[i])
+            item.setData(COLOR_ROLE, cue.color)
             item.setData(MODIFIED_ROLE, live and modified)
             item.setData(LIVE_ROLE, live)
             item.setData(STANDBY_ROLE, i == cue_list.standby_index)

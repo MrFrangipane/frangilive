@@ -6,13 +6,13 @@ from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-from frangilive.cues.domain.cue import Cue
+from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPatch, SetTempo, program_change_key
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, MIDI_EDITOR, CueEditorWidget
 from frangilive.ui.cues.cue_widget import (
-    BADGES_ROLE, HOLD_ROLE, LIVE_ROLE, MODIFIED_ROLE, STANDBY_ROLE, TITLE_ROLE, CueWidget,
+    BADGES_ROLE, COLOR_ROLE, HOLD_ROLE, LIVE_ROLE, MODIFIED_ROLE, STANDBY_ROLE, TITLE_ROLE, CueWidget,
 )
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
@@ -268,6 +268,13 @@ class TestCueUI(_Base):
         self.cue_widget.confirm_capture()
         self.assertEqual(len(self.app.cue_list), 1)
 
+    def test_row_shows_cue_color(self):
+        self.cue_widget.create_new_cue()
+        self.assertIsNone(self.rows()[0].data(COLOR_ROLE))
+        self.app.set_cue_color(self.app.cue_list[0], CueColor.GREEN)
+        self.cue_widget.refresh_cues()
+        self.assertEqual(self.rows()[0].data(COLOR_ROLE), CueColor.GREEN)
+
     def test_cancel_capture(self):
         self.cue_widget.open_capture("new")
         self.cue_widget._btn_capture_cancel.click()
@@ -433,8 +440,21 @@ class TestCueEditorUI(_Base):
         self.editor._name_edit.editingFinished.emit()
         self.assertEqual(self.app.cue_list[0].name, "Bridge")
 
+    def test_color(self):
+        self.editor._color_button.click()
+        self.assertTrue(self.editor.color_popup.buttons[None].isChecked())
+        self.editor.color_popup.buttons[CueColor.ORANGE].click()
+        self.assertFalse(self.editor.color_popup.isVisible())
+        self.assertIs(self.app.cue_list[0].color, CueColor.ORANGE)
+        self.assertEqual(len(self.changes), 1)
+        self.editor.color_popup.buttons[None].click()
+        self.assertIsNone(self.app.cue_list[0].color)
+
     def test_read_only_in_show_mode(self):
         self.editor.set_editable(False)
+        self.assertFalse(self.editor._color_button.isEnabled())
+        self.editor.set_color(CueColor.RED)
+        self.assertIsNone(self.app.cue_list[0].color)
         self.assertFalse(self.editor._add_button.isEnabled())
         self.assertFalse(self.editor._name_edit.isEnabled())
         self.assertTrue(self.editor.row(0).remove_button.isHidden())

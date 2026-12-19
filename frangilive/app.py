@@ -2,7 +2,7 @@ import atexit
 from collections.abc import Iterable
 
 from frangilive.patcher.domain.patcher import Patcher
-from frangilive.cues.domain.cue import Cue
+from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import CueAction, StateKey
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.cues.interfaces.cue_repository import CueRepository
@@ -172,3 +172,6 @@ class FrangiliveApp:
 
     def rename_cue(self, cue: Cue, name: str) -> None:
         self.manage_cues.rename_cue(cue, name)
+
+    def set_cue_color(self, cue: Cue, color: CueColor | None) -> None:
+        self.manage_cues.set_cue_color(cue, color)

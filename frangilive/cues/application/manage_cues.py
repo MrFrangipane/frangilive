@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Iterable
 
-from frangilive.cues.domain.cue import Cue
+from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import (
     PATCH_KEY,
     TEMPO_KEY,
@@ -208,3 +208,7 @@ class ManageCuesUseCase:
 
     def rename_cue(self, cue: Cue, name: str) -> None:
         cue.name = name.strip() or cue.name
+
+    def set_cue_color(self, cue: Cue, color: CueColor | None) -> None:
+        """None for no colour"""
+        cue.color = color

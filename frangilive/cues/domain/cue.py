@@ -1,5 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, NewType
 import uuid
 
@@ -23,6 +24,17 @@ from frangilive.cues.domain.cue_action import (
 
 CueId = NewType("CueId", str)
 
+class CueColor(StrEnum):
+    """Cue colour palette, saved by name: the UI picks the actual colours (see frangilive.ui.cues.colors)"""
+    RED = "red"
+    ORANGE = "orange"
+    YELLOW = "yellow"
+    GREEN = "green"
+    CYAN = "cyan"
+    BLUE = "blue"
+    PURPLE = "purple"
+    PINK = "pink"
+
 
 def new_cue_id() -> CueId:
     return CueId(uuid.uuid4().hex)
@@ -34,11 +46,13 @@ class CueSnapshot:
     name: str
     actions: tuple[CueActionSnapshot, ...] = ()
     id: str | None = None
+    color: CueColor | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
+            "color": self.color,
             "actions": [action.to_dict() for action in self.actions],
         }
 
@@ -49,7 +63,11 @@ class CueSnapshot:
         else:
             # Legacy cue: only an audio patch
             actions = (AudioPatchSnapshot.from_dict({"connections": data.get("connections", [])}),)
-        return cls(name=data["name"], actions=actions, id=data.get("id"))
+        try:
+            color = CueColor(data["color"]) if data.get("color") is not None else None
+        except ValueError:
+            color = None  # Not in the palette (anymore)
+        return cls(name=data["name"], actions=actions, id=data.get("id"), color=color)
 
     def to_cue(self, library: DeviceLibrary) -> Cue:
         return Cue.from_snapshot(self, library)
@@ -64,6 +82,7 @@ class Cue:
     name: str
     actions: list[CueAction] = field(default_factory=list)
     id: CueId = field(default_factory=new_cue_id)
+    color: CueColor | None = None  # None for no colour
 
     def __post_init__(self):
         # Store a copy to prevent accidental external mutation
@@ -160,9 +179,11 @@ class Cue:
             name=self.name,
             actions=tuple(action.to_snapshot() for action in self.actions),
             id=self.id,
+            color=self.color,
         )
 
     @classmethod
     def from_snapshot(cls, snapshot: CueSnapshot, library: DeviceLibrary) -> Cue:
         actions = [a for a in (action_from_snapshot(s, library) for s in snapshot.actions) if a is not None]
-        return cls(name=snapshot.name, actions=actions, id=CueId(snapshot.id) if snapshot.id else new_cue_id())
+        return cls(name=snapshot.name, actions=actions, id=CueId(snapshot.id) if snapshot.id else new_cue_id(),
+                   color=snapshot.color)

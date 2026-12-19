@@ -1,9 +1,10 @@
+import json
 import unittest
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.application.manage_cues import ManageCuesUseCase
-from frangilive.cues.domain.cue import Cue, CueSnapshot
+from frangilive.cues.domain.cue import Cue, CueColor, CueSnapshot
 from frangilive.cues.domain.cue_action import (
     PATCH_KEY,
     TEMPO_KEY,
@@ -101,6 +102,16 @@ class TestCue(_Fixture):
         self.assertEqual(cue.patch.connections, (self.conn1,))
         self.assertIsNone(cue.tempo)
         self.assertNotEqual(Cue(name="A").id, Cue(name="A").id)
+
+    def test_color(self):
+        self.assertIsNone(Cue(name="A").color)
+        snapshot = Cue(name="A", color=CueColor.BLUE).to_snapshot()
+        data = snapshot.to_dict()
+        self.assertEqual(data["color"], "blue")
+        self.assertEqual(json.loads(json.dumps(data))["color"], "blue")  # Saved as the plain name
+        self.assertIs(CueSnapshot.from_dict(data).color, CueColor.BLUE)
+        self.assertIsNone(CueSnapshot.from_dict({"name": "Old", "actions": []}).color)  # Saved before colours
+        self.assertIsNone(CueSnapshot.from_dict({"name": "B", "actions": [], "color": "beige"}).color)
 
     def test_duplicates_allowed_last_one_wins(self):
         cue = Cue(name="Dup", actions=[SetTempo(100), self.pc(program=1), SetTempo(120)])
