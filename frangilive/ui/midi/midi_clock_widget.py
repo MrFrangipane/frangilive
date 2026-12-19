@@ -51,7 +51,8 @@ class MidiClockWidget(PatcherWidget):
     """
     MIDI context: the clock sits in the middle of the device circle. Drag from the clock to a device
     to send it clock and transport. Tap a wire to choose what it receives (clock, transport), its MIDI
-    channel, and to send a program change: the wire panel is a left column, as in the audio patcher.
+    channel, and a program: stepping it sends the program change. The wire panel is a left column,
+    as in the audio patcher.
     The Start/Stop button and the tempo are in the main window's top bar (TransportBar).
     """
 
@@ -173,12 +174,8 @@ class MidiClockWidget(PatcherWidget):
         self._channel_stepper.valueChanged.connect(self._set_selected_channel)
         layout.addWidget(self._channel_stepper)
         self._program_stepper = Stepper("PC {}", 0, 127)
+        self._program_stepper.valueChanged.connect(self._send_selected_program)  # Each step sends it
         layout.addWidget(self._program_stepper)
-        self._send_program_button = QPushButton("Send PC")
-        icons.set_button_icon(self._send_program_button, "next")
-        self._send_program_button.setMinimumHeight(_BUTTON_HEIGHT)
-        self._send_program_button.clicked.connect(self._send_selected_program)
-        layout.addWidget(self._send_program_button)
         layout.addStretch(1)
 
         self._delete_wire_button = QPushButton("Delete wire")
@@ -199,7 +196,7 @@ class MidiClockWidget(PatcherWidget):
         if target is None:
             self._selected_key = None
         for control in (self._clock_button, self._transport_button, self._channel_stepper, self._program_stepper,
-                        self._send_program_button, self._delete_wire_button):
+                        self._delete_wire_button):
             control.setEnabled(target is not None)
         self._target_label.setText(f"{target.instrument.name} ({target.port.name})" if target else "Tap a wire")
         with QSignalBlocker(self._clock_button), QSignalBlocker(self._transport_button):

@@ -266,11 +266,12 @@ class TestMidiClockUI(_Base):
         widget._transport_button.click()
         self.assertEqual(self.clock.outputs, {"Fireface*Port 2": (True, False)})
         widget._channel_stepper.plus_button.click()
-        for _ in range(5):
-            widget._program_stepper.plus_button.click()
         self.assertEqual(self.clock.program_changes, [])
-        widget._send_program_button.click()
-        self.assertEqual(self.clock.program_changes, [("Fireface*Port 2", 2, 5)])
+        for _ in range(2):
+            widget._program_stepper.plus_button.click()
+        self.assertEqual(self.clock.program_changes, [("Fireface*Port 2", 2, 1), ("Fireface*Port 2", 2, 2)])
+        widget._program_stepper.minus_button.click()
+        self.assertEqual(self.clock.program_changes[-1], ("Fireface*Port 2", 2, 1))
 
         # Dragging to a device that already receives the clock, or between devices, does nothing
         widget._handle_press(source)
