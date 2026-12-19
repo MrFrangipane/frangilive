@@ -2,7 +2,7 @@ import os
 import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDial
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
@@ -16,6 +16,7 @@ from frangilive.ui.cues.cue_widget import (
 )
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
+from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -399,6 +400,21 @@ class TestCueEditorUI(_Base):
         self.assertEqual((action.channel, action.program), (2, 8))
         self.assertEqual(self.clock.program_changes, [("Elektron Digitakt MIDI", 1, 7)])  # Editing sends nothing
 
+    def test_tempo_value_opens_dial_and_edits_cue(self):
+        self.editor.show()
+        tempo_row = self.editor.row(1)
+        QTest.mouseClick(tempo_row.steppers["bpm"]._label, Qt.MouseButton.LeftButton)
+
+        dial = self.editor.findChild(QDial)
+        self.assertIsNotNone(dial)
+        self.assertTrue(self.editor._tempo_dial_popup.isVisible())
+        self.assertEqual(dial.value(), 100)
+        dial.setValue(107)
+        self.assertEqual(self.editor.cue.actions[1], SetTempo(107))
+        self.assertEqual(self.clock.bpm, 120.0)
+        self.assertEqual(len(self.changes), 1)
+        self.editor.close()
+
     def test_program_change_uses_clock_channel(self):
         self.app.connect_midi_clock("Big Sky")
         self.app.set_midi_channel("Big Sky", 5)
@@ -482,6 +498,16 @@ class TestMainWidgetCues(_Base):
             self.main._context_buttons.button(context).click()
             self.assertEqual(self.main.context, context)
             self.assertTrue(self.main.cue_widget.isVisible())
+
+    def test_panel_widths_stay_fixed_across_contexts_and_modes(self):
+        expected_inspector_width = WIRE_INSPECTOR_WIDTH + GUTTER
+        for context in (MainWidget.AUDIO, MainWidget.MIDI, MainWidget.CUE):
+            self.main.set_context(context)
+            for editable in (True, False):
+                self.main.cue_widget.set_edit_mode(editable)
+                self.assertEqual(self.main.patcher_widget._wire_inspector.width(), expected_inspector_width)
+                self.assertEqual(self.main.midi_clock_widget._wire_inspector.width(), expected_inspector_width)
+                self.assertEqual(self.main.cue_widget.width(), CUE_SIDEBAR_WIDTH)
 
     def test_transport_bar_follows_cues(self):
         bar = self.main.transport_bar

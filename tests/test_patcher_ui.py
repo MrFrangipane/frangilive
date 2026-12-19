@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
+from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -137,7 +138,7 @@ class TestPatcherUI(unittest.TestCase):
         self.widget._selected_key = (source.name, "out1", target.name, "in1")
         self.widget.update()
         self.assertEqual(self.widget._level_slider.orientation(), Qt.Vertical)
-        self.assertLess(self.widget._wire_inspector.width(), 190)
+        self.assertEqual(self.widget._wire_inspector.width(), WIRE_INSPECTOR_WIDTH + GUTTER)
         self.widget._source_port_combo.setCurrentText("out2")
         self.widget._target_port_combo.setCurrentText("in2")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))

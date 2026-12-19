@@ -28,7 +28,7 @@ from frangilive.ui import icons
 from frangilive.ui.cues.colors import cue_color
 from frangilive.ui.cues.badges import BadgeColumns, CueBadgesWidget, paint_badges
 from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_label
-from frangilive.ui.metrics import GUTTER
+from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.widgets import ConfirmButton
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
@@ -225,8 +225,7 @@ class CueWidget(QWidget):
         self.long_press_animation.valueChanged.connect(self._on_hold_progress)
         self.long_press_animation.finished.connect(self._on_hold_finished)
 
-        self.setMinimumWidth(240)
-        self.setMaximumWidth(320)
+        self.setFixedWidth(CUE_SIDEBAR_WIDTH)
 
         self._init_ui()
         self.refresh_cues()

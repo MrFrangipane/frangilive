@@ -11,7 +11,7 @@ from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.ui import icons
-from frangilive.ui.metrics import GUTTER
+from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import (
     node_shape,
@@ -87,7 +87,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _init_wire_inspector(self):
         self._wire_inspector = QWidget(self)
-        self._wire_inspector.setFixedWidth(132 + GUTTER)  # Narrow: the canvas gets the room
+        self._wire_inspector.setFixedWidth(WIRE_INSPECTOR_WIDTH + GUTTER)
         layout = QVBoxLayout(self._wire_inspector)
         layout.setContentsMargins(0, 0, GUTTER, 0)  # Gutter before the canvas
         self._source_label = QLabel()

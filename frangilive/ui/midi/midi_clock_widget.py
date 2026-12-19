@@ -11,7 +11,7 @@ from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.ui import icons
-from frangilive.ui.metrics import GUTTER
+from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -21,9 +21,6 @@ from frangilive.ui.widgets.stepper import BUTTON_HEIGHT as _BUTTON_HEIGHT
 # The clock is drawn as a node in the middle of the device circle
 CLOCK_NODE = AudioInstrument(name="Clock")
 CLOCK_PORT = MidiPort("Clock", "")
-
-_PANEL_WIDTH = 190  # Gutter excluded
-
 
 @dataclass(frozen=True)
 class ClockWire:
@@ -152,7 +149,7 @@ class MidiClockWidget(PatcherWidget):
 
     def _init_wire_inspector(self):
         self._wire_inspector = QWidget(self)
-        self._wire_inspector.setFixedWidth(_PANEL_WIDTH + GUTTER)
+        self._wire_inspector.setFixedWidth(WIRE_INSPECTOR_WIDTH + GUTTER)
         layout = QVBoxLayout(self._wire_inspector)
         layout.setContentsMargins(0, 0, GUTTER, 0)  # Gutter before the canvas
         self._target_label = QLabel()
