@@ -1,6 +1,16 @@
 # Frangilive
 
-![Main window](screenshot.jpg)
+### Audio
+
+![Audio](screenshot-audio.jpg)
+
+### MIDI
+
+![MIDI](screenshot-midi.jpg)
+
+### Cue
+
+![Cue](screenshot-cue.jpg)
 
 Frangilive is a touch-friendly live audio patcher with cues for recalling your setup during a performance.
 
