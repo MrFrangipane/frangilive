@@ -2,6 +2,7 @@ from PySide6.QtCore import Property, QEvent, QObject, QPoint, QRect, QSize, Qt, 
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QScroller,
+    QSizePolicy,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QVBoxLayout,
@@ -45,6 +47,9 @@ _MODIFIED_DOT_SIZE = 7
 _ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
 
 _HOLD_ALPHA = 90
+
+_CAPTURE_COLUMNS = 3  # Toggles per row in the capture popup, past four of them
+_CAPTURE_MIN_WIDTH = 480
 
 
 class CueListWidget(QListWidget):
@@ -250,42 +255,49 @@ class CueWidget(QWidget):
         self._cue_list_widget.viewport().installEventFilter(self)
         layout.addWidget(self._cue_list_widget, 1)
 
-        # Capture panel: what Save / New record
-        self._capture_panel = QWidget(self)
+        # Capture popup: what Save / New record. A popup, like the port selector: the sidebar has no room for it
+        self._capture_panel = QDialog(self)
+        self._capture_panel.setModal(True)
+        self._capture_panel.setWindowFlags(
+            self._capture_panel.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+        set_style_property(self._capture_panel, "role", "popup")
+        self._capture_panel.rejected.connect(self.close_capture)  # Escape
         capture_layout = QVBoxLayout(self._capture_panel)
-        capture_layout.setContentsMargins(0, 0, 0, 0)
+        capture_layout.setSpacing(GUTTER)
         self._capture_title = QLabel()
         self._capture_title.setWordWrap(True)
+        self._capture_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        set_style_property(self._capture_title, "role", "title")
         capture_layout.addWidget(self._capture_title)
-        # Scrolls past two rows of toggles, to keep the sidebar within a small touchscreen
         toggles = QWidget()
         self._capture_toggles = QGridLayout(toggles)
         self._capture_toggles.setContentsMargins(0, 0, 0, 0)
+        self._capture_toggles.setSpacing(GUTTER)
         self._capture_scroll = QScrollArea()
         self._capture_scroll.setWidget(toggles)
         self._capture_scroll.setWidgetResizable(True)
         self._capture_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._capture_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._capture_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         QScroller.grabGesture(self._capture_scroll.viewport(), QScroller.ScrollerGestureType.LeftMouseButtonGesture)
-        capture_layout.addWidget(self._capture_scroll)
+        capture_layout.addWidget(self._capture_scroll, 1)
         capture_buttons = QHBoxLayout()
-        self._btn_capture_cancel = QPushButton("Cancel")
+        self._btn_capture_cancel = QPushButton("Cancel", self._capture_panel)
+        self._btn_capture_cancel.setMinimumHeight(BUTTON_HEIGHT)
         self._btn_capture_cancel.clicked.connect(self.close_capture)
         capture_buttons.addWidget(self._btn_capture_cancel)
-        self._btn_capture_overwrite = ConfirmButton("Overwrite", confirm_text="Overwrite ?", parent=self)
+        self._btn_capture_overwrite = ConfirmButton("Overwrite", confirm_text="Overwrite ?", parent=self._capture_panel)
+        self._btn_capture_overwrite.setMinimumHeight(BUTTON_HEIGHT)
         set_style_property(self._btn_capture_overwrite, "accent", "1")
         icons.set_button_icon(self._btn_capture_overwrite, "diskette")
         self._btn_capture_overwrite.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_overwrite)
-        self._btn_capture_create = QPushButton("Create")
+        self._btn_capture_create = QPushButton("Create", self._capture_panel)
+        self._btn_capture_create.setMinimumHeight(BUTTON_HEIGHT)
         set_style_property(self._btn_capture_create, "accent", "1")
         icons.set_button_icon(self._btn_capture_create, "check")
         self._btn_capture_create.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_create)
         capture_layout.addLayout(capture_buttons)
-        self._capture_panel.hide()
-        layout.addWidget(self._capture_panel)
 
         # Edit controls
         self._edit_controls = QWidget(self)
@@ -493,19 +505,37 @@ class CueWidget(QWidget):
         while self._capture_toggles.count():
             self._capture_toggles.takeAt(0).widget().deleteLater()
         self._capture_buttons = []
+        columns = _CAPTURE_COLUMNS if len(keys) > 4 else 2
         for i, key in enumerate(keys):
             button = QPushButton(key_label(key))
             button.setCheckable(True)
             button.setChecked(key in checked)
-            self._capture_toggles.addWidget(button, i // 2, i % 2)
+            button.setMinimumHeight(BUTTON_HEIGHT)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            self._capture_toggles.addWidget(button, i // columns, i % columns)
             self._capture_buttons.append((key, button))
 
         self._btn_capture_overwrite.setVisible(mode == "save")
         self._btn_capture_create.setVisible(mode == "new")
         self._refresh_capture_title()
-        # Hide before showing, so the sidebar never needs both at once
-        self._edit_controls.hide()
-        self._capture_panel.show()
+        self._show_capture_panel()
+
+    def _show_capture_panel(self):
+        """Centred over the window, as wide as the toggles need, within the window"""
+        panel = self._capture_panel
+        window = self.window()
+        panel.setMinimumWidth(min(_CAPTURE_MIN_WIDTH, max(200, window.width() - 2 * GUTTER)))
+        max_height = max(200, window.height() - 2 * GUTTER)
+        panel.setMaximumSize(max(200, window.width() - 2 * GUTTER), max_height)
+        # Scroll areas don't grow to their content: show every toggle, scrolling only past the window
+        toggles_height = self._capture_scroll.widget().sizeHint().height()
+        self._capture_scroll.setMinimumHeight(min(toggles_height, max_height - 3 * BUTTON_HEIGHT))
+        panel.adjustSize()
+        center = window.mapToGlobal(window.rect().center())
+        panel.move(center.x() - panel.width() // 2, center.y() - panel.height() // 2)
+        panel.show()
+        panel.raise_()
+        panel.activateWindow()
 
     def _refresh_capture_title(self):
         cue_list = self._app.cue_list
@@ -533,7 +563,6 @@ class CueWidget(QWidget):
     def close_capture(self):
         self._capture_mode = None
         self._capture_panel.hide()
-        self._edit_controls.setVisible(self._edit_mode)
 
     def create_new_cue(self, keys: list[StateKey] | None = None):
         """New cue after the live one, capturing the live state (all of it by default). It becomes live."""

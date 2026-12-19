@@ -108,7 +108,7 @@ A cue is an ordered list of actions: an audio patch, a tempo, and MIDI program c
 - The live cue (▶, filled) is what plays. The standby cue (outlined) is what **GO** fires next, shown under the list as **Next**. Tapping a cue makes it standby; it never fires it.
 - **GO** runs the standby cue's actions in order, then standby moves to the following cue. **< Previous** and **|<** recall the state at a cue instead: each patch, tempo and program change as last set by that cue or an earlier one. A program already sent is not sent again.
 - **●** next to ▶ means what plays differs from the live cue.
-- **Save** records what plays into the live cue, and **+ New** makes a new cue after it. Both first show toggles (**Patch**, **Tempo**, **PC** per device) to choose what to record: by default, what the cue already holds for Save and everything for New. Hold **Overwrite** to confirm a save.
+- **Save** records what plays into the live cue, and **+ New** makes a new cue after it. Both first open a popup of toggles (**Patch**, **Tempo**, **PC** per device) to choose what to record: by default, what the cue already holds for Save and everything for New. Hold **Overwrite** to confirm a save.
 - **Delete Cue** deletes the standby cue (the live one at the end of the list). **Empty Patch** clears the audio patch.
 - **Edit** / **Show** switches modes: Show leaves only **GO**, **< Previous** and cue selection, and makes the Cue editor read-only.
 
