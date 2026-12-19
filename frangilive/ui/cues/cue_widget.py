@@ -1,5 +1,5 @@
 from PySide6.QtCore import Property, QEvent, QObject, QPoint, QRect, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -21,7 +21,9 @@ from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.cues.domain.cue_action import StateKey
-from frangilive.ui.cues.labels import cue_badges, cue_row_body, cue_row_mark, cue_row_text, cue_title, key_label
+from frangilive.ui import icons
+from frangilive.ui.cues.badges import COLUMN_GAP, BadgeColumns, CueBadgesWidget, paint_badges
+from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_label
 from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.widgets import ConfirmButton
@@ -31,11 +33,14 @@ _ROW_HEIGHT = 44
 
 LIVE_ROLE = Qt.ItemDataRole.UserRole + 1
 STANDBY_ROLE = Qt.ItemDataRole.UserRole + 2
-MARK_ROLE = Qt.ItemDataRole.UserRole + 3  # '▶●': drawn in its own column, so cue titles line up
-BODY_ROLE = Qt.ItemDataRole.UserRole + 4  # '3. Verse  🔌12  ♩128'
+MODIFIED_ROLE = Qt.ItemDataRole.UserRole + 3  # Live cue only: what plays differs from it
+TITLE_ROLE = Qt.ItemDataRole.UserRole + 4  # '3. Verse'
 HOLD_ROLE = Qt.ItemDataRole.UserRole + 5  # Long press progress, 0 to 1
+BADGES_ROLE = Qt.ItemDataRole.UserRole + 6  # CueBadges, drawn in columns after the title
 LONG_PRESS_MS = 1000  # Holding a row this long fires it
-_MARK_WIDTH = 26
+_MARK_WIDTH = 30  # Live icon and modified dot, in their own column so cue titles line up
+_MARK_ICON_SIZE = 14
+_MODIFIED_DOT_SIZE = 7
 _ROW_FONT_SCALE = 0.85  # Relative to the theme font: smaller cue names fit more of them in the row
 
 _HOLD_ALPHA = 90
@@ -68,11 +73,26 @@ class CueListWidget(QListWidget):
 
 
 class _CueRowDelegate(QStyledItemDelegate):
-    """Live cue: filled row. Standby cue: outlined row. A cue can be both."""
+    """
+    Live cue: filled row, play icon. Standby cue: outlined row. A cue can be both.
+    Columns: live mark, title (elided), then badges, aligned across rows.
+    """
 
     def __init__(self, cue_list: CueListWidget):
         super().__init__(cue_list)
         self._cue_list = cue_list
+        self._all_badges: list[CueBadges] = []
+        self._columns: tuple[str, BadgeColumns] | None = None  # Font key, columns: fitted once per font
+
+    def set_all_badges(self, badges: list[CueBadges]) -> None:
+        """Badge columns fit every cue of the list"""
+        self._all_badges = badges
+        self._columns = None
+
+    def badge_columns(self, metrics: QFontMetrics, font_key: str) -> BadgeColumns:
+        if self._columns is None or self._columns[0] != font_key:
+            self._columns = font_key, BadgeColumns.fitting(metrics, self._all_badges)
+        return self._columns[1]
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         live_color = self._cue_list.liveColor
@@ -100,15 +120,38 @@ class _CueRowDelegate(QStyledItemDelegate):
             font.setPointSizeF(font.pointSizeF() * _ROW_FONT_SCALE)
         else:
             font.setPixelSize(max(1, round(font.pixelSize() * _ROW_FONT_SCALE)))
-        font.setBold(bool(index.data(LIVE_ROLE)))
+        # Columns are fitted with the bold font: the live row's digits must fit too
+        font.setBold(True)
+        columns = self.badge_columns(QFontMetrics(font), font.key())
+        live = bool(index.data(LIVE_ROLE))
+        font.setBold(live)
         painter.setFont(font)
         painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+
         mark_rect = QRect(rect.left() + 8, rect.top(), _MARK_WIDTH, rect.height())
-        painter.drawText(mark_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, index.data(MARK_ROLE) or "")
-        text_rect = QRect(mark_rect.right(), rect.top(), rect.right() - 8 - mark_rect.right(), rect.height())
-        text = painter.fontMetrics().elidedText(index.data(BODY_ROLE) or "", Qt.TextElideMode.ElideRight,
+        if live:
+            ratio = painter.device().devicePixelRatioF()
+            top = mark_rect.top() + (mark_rect.height() - _MARK_ICON_SIZE) // 2
+            painter.drawPixmap(mark_rect.left(), top,
+                               icons.pixmap("play_button", _MARK_ICON_SIZE, device_pixel_ratio=ratio))
+            if index.data(MODIFIED_ROLE):
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(icons.color("warning"))  # The theme's "modified" colour
+                painter.drawEllipse(mark_rect.left() + _MARK_ICON_SIZE + 3,
+                                    mark_rect.top() + (mark_rect.height() - _MODIFIED_DOT_SIZE) // 2,
+                                    _MODIFIED_DOT_SIZE, _MODIFIED_DOT_SIZE)
+                painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+
+        badges_width = columns.width
+        badges_rect = QRect(rect.right() - 8 - badges_width, rect.top(), badges_width, rect.height())
+        title_right = badges_rect.left() - COLUMN_GAP if badges_width else rect.right() - 8
+        text_rect = QRect(mark_rect.right(), rect.top(), title_right - mark_rect.right(), rect.height())
+        text = painter.fontMetrics().elidedText(index.data(TITLE_ROLE) or "", Qt.TextElideMode.ElideRight,
                                                 text_rect.width())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+        badges = index.data(BADGES_ROLE)
+        if badges_width and badges is not None:
+            paint_badges(painter, badges_rect, badges, columns)
         painter.restore()
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
@@ -119,8 +162,8 @@ class CueWidget(QWidget):
     """
     Touch-friendly cue sidebar for playback, always visible.
 
-    The live cue (▶, filled) is what plays; the standby cue (outlined) is what GO fires. Tapping a row
-    moves standby only; holding a row for a second fires it. "●" marks the live cue when what plays differs
+    The live cue (play icon, filled) is what plays; the standby cue (outlined) is what GO fires. Tapping a row
+    moves standby only; holding a row for a second fires it. A dot marks the live cue when what plays differs
     from it.
 
     Edit mode adds Save / New (with toggles choosing what to capture), Delete and Empty Patch.
@@ -182,21 +225,27 @@ class CueWidget(QWidget):
         self._btn_edit_mode.setCheckable(True)
         self._btn_edit_mode.setMinimumHeight(BUTTON_HEIGHT)  # As the top bar: the cue list lines up with the editor
         self._btn_edit_mode.setChecked(self._edit_mode)
+        icons.set_button_icon(self._btn_edit_mode, "pencil")
         self._btn_edit_mode.toggled.connect(self.set_edit_mode)
         header.addWidget(self._btn_edit_mode)
         layout.addLayout(header)
 
         self._cue_list_widget = CueListWidget(self)
-        self._cue_list_widget.setItemDelegate(_CueRowDelegate(self._cue_list_widget))
+        self._cue_row_delegate = _CueRowDelegate(self._cue_list_widget)
+        self._cue_list_widget.setItemDelegate(self._cue_row_delegate)
         self._cue_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._cue_list_widget.setMinimumHeight(2 * _ROW_HEIGHT + 12)
         self._cue_list_widget.currentRowChanged.connect(self._on_list_row_selected)
         self._cue_list_widget.viewport().installEventFilter(self)
         layout.addWidget(self._cue_list_widget, 1)
 
+        next_cue = QHBoxLayout()
         self._next_label = QLabel()
         self._next_label.setWordWrap(True)
-        layout.addWidget(self._next_label)
+        next_cue.addWidget(self._next_label, 1)
+        self._next_badges = CueBadgesWidget()
+        next_cue.addWidget(self._next_badges)
+        layout.addLayout(next_cue)
 
         # Capture panel: what Save / New record
         self._capture_panel = QWidget(self)
@@ -223,10 +272,12 @@ class CueWidget(QWidget):
         capture_buttons.addWidget(self._btn_capture_cancel)
         self._btn_capture_overwrite = ConfirmButton("Overwrite", confirm_text="Overwrite ?", parent=self)
         set_style_property(self._btn_capture_overwrite, "accent", "1")
+        icons.set_button_icon(self._btn_capture_overwrite, "diskette")
         self._btn_capture_overwrite.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_overwrite)
         self._btn_capture_create = QPushButton("Create")
         set_style_property(self._btn_capture_create, "accent", "1")
+        icons.set_button_icon(self._btn_capture_create, "check")
         self._btn_capture_create.clicked.connect(self.confirm_capture)
         capture_buttons.addWidget(self._btn_capture_create)
         capture_layout.addLayout(capture_buttons)
@@ -237,18 +288,22 @@ class CueWidget(QWidget):
         self._edit_controls = QWidget(self)
         edit_layout = QGridLayout(self._edit_controls)
         edit_layout.setContentsMargins(0, 0, 0, 0)
-        self._btn_new = QPushButton("+ New", self)
+        self._btn_new = QPushButton("New", self)
+        icons.set_button_icon(self._btn_new, "plus")
         self._btn_new.clicked.connect(lambda: self.open_capture("new"))
         edit_layout.addWidget(self._btn_new, 0, 0)
         self._btn_save = QPushButton("Save", self)
+        icons.set_button_icon(self._btn_save, "diskette")
         self._btn_save.clicked.connect(lambda: self.open_capture("save"))
         edit_layout.addWidget(self._btn_save, 0, 1)
         self._btn_delete = ConfirmButton("Delete Cue", confirm_text="Delete ?", parent=self)
         set_style_property(self._btn_delete, "accent", "2")
+        icons.set_button_icon(self._btn_delete, "trash")
         self._btn_delete.clicked.connect(self.delete_cue)
         edit_layout.addWidget(self._btn_delete, 1, 0)
         self._btn_empty = ConfirmButton("Empty Patch", confirm_text="Clear ?", parent=self)
         set_style_property(self._btn_empty, "accent", "2")
+        icons.set_button_icon(self._btn_empty, "disabled")
         self._btn_empty.clicked.connect(self.empty_patch)
         edit_layout.addWidget(self._btn_empty, 1, 1)
         layout.addWidget(self._edit_controls)
@@ -284,6 +339,7 @@ class CueWidget(QWidget):
         changed = edit != self._edit_mode
         self._edit_mode = edit
         self._btn_edit_mode.setText("Edit" if edit else "Show")
+        icons.set_button_icon(self._btn_edit_mode, "pencil" if edit else "vision")
         if not edit:
             self.close_capture()
         self._edit_controls.setVisible(edit)
@@ -302,12 +358,15 @@ class CueWidget(QWidget):
             widget.takeItem(widget.count() - 1)
         while widget.count() < len(cue_list):
             widget.addItem(QListWidgetItem())
+        all_badges = [cue_badges(cue) for cue in cue_list]
+        self._cue_row_delegate.set_all_badges(all_badges)
         for i, cue in enumerate(cue_list):
             live = i == cue_list.live_index
             item = widget.item(i)
             item.setText(cue_row_text(i, cue, live=live, modified=modified))
-            item.setData(MARK_ROLE, cue_row_mark(live, modified))
-            item.setData(BODY_ROLE, cue_row_body(i, cue))
+            item.setData(TITLE_ROLE, cue_title(i, cue))
+            item.setData(BADGES_ROLE, all_badges[i])
+            item.setData(MODIFIED_ROLE, live and modified)
             item.setData(LIVE_ROLE, live)
             item.setData(STANDBY_ROLE, i == cue_list.standby_index)
         scroll = widget.verticalScrollBar().value()
@@ -317,11 +376,11 @@ class CueWidget(QWidget):
 
         standby = cue_list.standby_cue
         if standby is not None:
-            badges = cue_badges(standby)
-            self._next_label.setText(f"Next: {cue_title(cue_list.standby_index, standby)}"
-                                     + (f"  {badges}" if badges else ""))
+            self._next_label.setText(f"Next: {cue_title(cue_list.standby_index, standby)}")
+            self._next_badges.set_badges(cue_badges(standby))
         else:
             self._next_label.setText("Next: end of list" if len(cue_list) else "No cues")
+            self._next_badges.set_badges(CueBadges())
         self._btn_go.setEnabled(standby is not None)
         self._btn_prev.setEnabled(len(cue_list) > 0)
         self._btn_first.setEnabled(len(cue_list) > 0)

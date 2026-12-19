@@ -10,6 +10,7 @@ from pyside6helpers.css import set_style_property
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.ui import icons
 from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import (
@@ -109,6 +110,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         layout.addWidget(self._level_slider, 1, Qt.AlignHCenter)
         self._delete_wire_button = QPushButton("Delete wire")
         set_style_property(self._delete_wire_button, "accent", "2")
+        icons.set_button_icon(self._delete_wire_button, "trash")
         self._delete_wire_button.clicked.connect(self._delete_selected_connection)
         layout.addWidget(self._delete_wire_button)
         self._wire_inspector.show()

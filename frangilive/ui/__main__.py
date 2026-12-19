@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QApplication
 from pyside6helpers.main_window import MainWindow
 from pyside6helpers import css
 
-from frangilive.resources import APP_STYLESHEET
+from frangilive.resources import APP_STYLESHEET, THEME
 
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.app import FrangiliveApp
@@ -54,7 +54,7 @@ if __name__ == "__main__":
     app.setApplicationName("Frangilive")
     app.setOrganizationName("Frangitron")
     app.aboutToQuit.connect(frangilive_app.save_cues)
-    css.load_theme(app, "dark-touch.qss", APP_STYLESHEET)
+    css.load_theme(app, THEME, APP_STYLESHEET)
 
     main_container = MainWidget(app=frangilive_app)
 

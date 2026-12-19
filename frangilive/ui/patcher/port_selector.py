@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 
 from pyside6helpers.css import set_style_property
 
+from frangilive.ui import icons
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
@@ -85,7 +86,7 @@ class PortSelectorDialog(QDialog):
                 # Current default: shown as a checked toggle
                 btn.setCheckable(True)
                 btn.setChecked(True)
-                btn.setText(f"★ {port_name}")
+                icons.set_button_icon(btn, "star")
 
             btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             btn.clicked.connect(lambda checked=False, p=port_name: self._on_port_clicked(p))

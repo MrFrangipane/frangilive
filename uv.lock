@@ -162,7 +162,7 @@ requires-dist = [
     { name = "jack-server", marker = "extra == 'pi'" },
     { name = "numpy" },
     { name = "pyside6", specifier = "==6.8.0.2" },
-    { name = "pyside6-helpers", specifier = "==0.9.0" },
+    { name = "pyside6-helpers", specifier = "==0.10.0" },
     { name = "python-helpers", git = "https://github.com/MrFrangipane/python-helpers?branch=main" },
 ]
 provides-extras = ["pi"]
@@ -572,16 +572,16 @@ wheels = [
 
 [[package]]
 name = "pyside6-helpers"
-version = "0.9.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dateparser" },
     { name = "jinja2" },
     { name = "pyside6" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2d/ed/bc4093a4d31cada09d734d4d752774a7528c072b710ab938e1b4caed3da3/pyside6_helpers-0.9.0.tar.gz", hash = "sha256:bfbe7ce38ffa51797e8a9fbce7c7b58c20fa6953f13e7bd2ac59c2f7246a76c4", size = 259132, upload-time = "2026-12-18T18:44:27.244Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/ac/d3df55d33c561d8ba8af095700def9039bbf504aa33dbeadcd84f594894c/pyside6_helpers-0.10.0.tar.gz", hash = "sha256:b737007bb6fd613907b09a2bb4bb94307f61ded1a63277cab483c95f33a15605", size = 266920, upload-time = "2026-12-19T08:04:17.177Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/07/144b58e30d9ef9eb5ccd0ac0bbfd4f9fa69d023903d2dc3172cf75af0faf/pyside6_helpers-0.9.0-py3-none-any.whl", hash = "sha256:0bf7b3cde63925222d0b829853c0a7185032dbff975ae7cd3bfabc562bb5bbcc", size = 568089, upload-time = "2026-12-18T18:44:25.918Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/11/a59aaec6df2094439dfc851e51f6f78cd9b4bae60319e055965ad22211e7/pyside6_helpers-0.10.0-py3-none-any.whl", hash = "sha256:b2fa9b35b19c857e12d5f45184f9ed1c1e3f4db9ced81f2983c31cdf66793471", size = 573527, upload-time = "2026-12-19T08:04:15.54Z" },
 ]
 
 [[package]]

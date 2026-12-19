@@ -289,15 +289,15 @@ class TestMidiClockUI(_Base):
     def test_transport_bar(self):
         bar = TransportBar(app=self.app)
         button = bar.play_button
-        self.assertEqual(button.text(), "▶ Start")
+        self.assertEqual(button.text(), "Start")
         button.click()
         self.assertTrue(self.clock.playing)
         self.assertTrue(button.isChecked())
-        self.assertEqual(button.text(), "■ Stop")
+        self.assertEqual(button.text(), "Stop")
         button.click()
         self.assertFalse(self.clock.playing)
         self.assertFalse(button.isChecked())
-        self.assertEqual(button.text(), "▶ Start")
+        self.assertEqual(button.text(), "Start")
         bar.bpm_stepper.minus_button.click()
         self.assertEqual(self.clock.bpm, 119.0)
         self.assertEqual(self.app.midi_clock.bpm, 119.0)  # The project tempo

@@ -5,6 +5,7 @@ from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
+from frangilive.ui import icons
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
@@ -92,7 +93,8 @@ class TransportBar(QWidget):
         self.dial_popup.set_value(round(clock.bpm))
         with QSignalBlocker(self.play_button):
             self.play_button.setChecked(clock.playing)
-            self.play_button.setText("■ Stop" if clock.playing else "▶ Start")
+            self.play_button.setText("Stop" if clock.playing else "Start")
+            icons.set_button_icon(self.play_button, "stop" if clock.playing else "play_button")
 
     def show_dial(self) -> None:
         self.dial_popup.set_value(self.bpm_stepper.value())

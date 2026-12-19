@@ -26,17 +26,21 @@ from frangilive.cues.domain.cue_action import (
     SetTempo,
 )
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
+from frangilive.ui import icons
 from frangilive.ui.metrics import GUTTER
-from frangilive.ui.cues.labels import action_icon, action_summary, key_label
+from frangilive.ui.cues.labels import PATCH_ICON, TEMPO_ICON, action_icon, action_label, action_summary, key_label
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
+
+_ACTION_ICON_SIZE = 24
+_WARNING_ICON_SIZE = 20
 
 AUDIO_EDITOR = "audio"
 MIDI_EDITOR = "midi"
 
 
 class _ActionRow(QWidget):
-    """Icon + summary (tap: open its editor) + inline steppers for tempo and program + ✕."""
+    """Icon + summary (tap: open its editor) + inline steppers for tempo and program + remove button."""
     edited = Signal(object)  # The new action
     removeRequested = Signal()
     editorRequested = Signal(str)
@@ -47,7 +51,11 @@ class _ActionRow(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
 
-        self.icon_label = QLabel(action_icon(action))
+        self.icon_label = QLabel()
+        if (icon_name := action_icon(action)) is not None:
+            self.icon_label.setPixmap(icons.pixmap(icon_name, _ACTION_ICON_SIZE, widget=self))
+        else:
+            self.icon_label.setText(action_label(action))
         self.icon_label.setFixedWidth(44)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         set_style_property(self.icon_label, "role", "icon")
@@ -70,9 +78,11 @@ class _ActionRow(QWidget):
                 self._add_stepper(layout, "channel", "Ch {}", 1, 16, channel)
                 self._add_stepper(layout, "program", "PC {}", 0, 127, program)
 
-        self.remove_button = QPushButton("✕")
+        self.remove_button = QPushButton()
+        self.remove_button.setToolTip("Remove action")
         self.remove_button.setFixedSize(BUTTON_HEIGHT, BUTTON_HEIGHT)
         set_style_property(self.remove_button, "accent", "2")
+        icons.set_button_icon(self.remove_button, "cancel")
         self.remove_button.clicked.connect(self.removeRequested.emit)
         layout.addWidget(self.remove_button)
 
@@ -92,8 +102,8 @@ class _ActionRow(QWidget):
 
 class CueEditorWidget(QWidget):
     """
-    Cue tab: edits the standby cue's ordered actions. Drag rows to reorder, ✕ to remove, "+ Add action" to
-    add. Tempo and program are edited inline; tapping an action opens its editor (patch: Audio, MIDI: MIDI).
+    Cue tab: edits the standby cue's ordered actions. Drag rows to reorder, the cross to remove, "Add action"
+    to add. Tempo and program are edited inline; tapping an action opens its editor (patch: Audio, MIDI: MIDI).
     Read-only in Show mode.
     """
     actionsChanged = Signal()
@@ -122,11 +132,18 @@ class CueEditorWidget(QWidget):
         header.addWidget(self._name_edit, 1)
         layout.addLayout(header)
 
+        self._warning = QWidget()
+        warning_layout = QHBoxLayout(self._warning)
+        warning_layout.setContentsMargins(0, 0, 0, 0)
+        warning_icon = QLabel()
+        warning_icon.setPixmap(icons.pixmap("warning", _WARNING_ICON_SIZE, "warning", widget=self))
+        warning_layout.addWidget(warning_icon, 0, Qt.AlignmentFlag.AlignTop)
         self._warning_label = QLabel()
         self._warning_label.setWordWrap(True)
         set_style_property(self._warning_label, "role", "warning")
-        self._warning_label.hide()
-        layout.addWidget(self._warning_label)
+        warning_layout.addWidget(self._warning_label, 1)
+        self._warning.hide()
+        layout.addWidget(self._warning)
 
         self._action_list = QListWidget()
         self._action_list.setObjectName("cueActions")  # See frangilive.qss
@@ -144,7 +161,8 @@ class CueEditorWidget(QWidget):
         self._empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self._empty_label, 1)
 
-        self._add_button = QPushButton("+ Add action")
+        self._add_button = QPushButton("Add action")
+        icons.set_button_icon(self._add_button, "plus")
         self._add_button.setMinimumHeight(BUTTON_HEIGHT)
         self._add_menu = QMenu(self._add_button)
         self._add_menu.aboutToShow.connect(self._fill_add_menu)
@@ -211,14 +229,14 @@ class CueEditorWidget(QWidget):
 
     def _refresh_warning(self) -> None:
         duplicates = self._cue.duplicate_state_keys() if self._cue is not None else []
-        self._warning_label.setVisible(bool(duplicates))
+        self._warning.setVisible(bool(duplicates))
         if duplicates:
             names = ", ".join(key_label(k) for k in duplicates)
-            self._warning_label.setText(f"⚠ Set more than once: {names}. The last one wins.")
+            self._warning_label.setText(f"Set more than once: {names}. The last one wins.")
 
     @property
     def warning_text(self) -> str:
-        return self._warning_label.text() if not self._warning_label.isHidden() else ""
+        return self._warning_label.text() if not self._warning.isHidden() else ""
 
     # -------------------------------------------------------------------------
     # Editing
@@ -226,8 +244,10 @@ class CueEditorWidget(QWidget):
 
     def _fill_add_menu(self) -> None:
         self._add_menu.clear()
-        self._add_menu.addAction("🔌 Audio patch (live patch)", lambda: self.add_action(self._live_action(PATCH_KEY)))
-        self._add_menu.addAction("♩ Tempo (live tempo)", lambda: self.add_action(self._live_action(TEMPO_KEY)))
+        self._add_menu.addAction(icons.icon(PATCH_ICON), "Audio patch (live patch)",
+                                 lambda: self.add_action(self._live_action(PATCH_KEY)))
+        self._add_menu.addAction(icons.icon(TEMPO_ICON), "Tempo (live tempo)",
+                                 lambda: self.add_action(self._live_action(TEMPO_KEY)))
         programs = self._add_menu.addMenu("Program change")
         for instrument in self._app.device_library.instruments_with_midi:
             programs.addAction(instrument.name, lambda name=instrument.name: self.add_program_change(name))

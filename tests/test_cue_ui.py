@@ -11,7 +11,10 @@ from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPa
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, MIDI_EDITOR, CueEditorWidget
-from frangilive.ui.cues.cue_widget import BODY_ROLE, HOLD_ROLE, LIVE_ROLE, MARK_ROLE, STANDBY_ROLE, CueWidget
+from frangilive.ui.cues.cue_widget import (
+    BADGES_ROLE, HOLD_ROLE, LIVE_ROLE, MODIFIED_ROLE, STANDBY_ROLE, TITLE_ROLE, CueWidget,
+)
+from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
@@ -72,9 +75,10 @@ class TestCueUI(_Base):
         self.assertEqual(self.cue_widget._cue_list_widget.count(), 1)
         text = self.rows()[0].text()
         self.assertIn("1. Cue 1", text)
-        self.assertIn("🔌1", text)
-        self.assertIn("♩120", text)
-        self.assertTrue(text.startswith("▶"))
+        self.assertIn("Patch 1", text)
+        self.assertIn("Tempo 120", text)
+        self.assertTrue(text.endswith("(live)"))
+        self.assertEqual(self.rows()[0].data(BADGES_ROLE), CueBadges(cables=1, bpm=120.0))
 
     def test_new_cue_with_unchecked_keys(self):
         self.connect_digitakt()
@@ -82,13 +86,15 @@ class TestCueUI(_Base):
         self.cue_widget.set_capture_checked(TEMPO_KEY, False)
         self.cue_widget.confirm_capture()
         self.assertEqual(self.app.cue_list[0].state_keys(), [PATCH_KEY])
-        self.assertNotIn("♩", self.rows()[0].text())
+        self.assertNotIn("Tempo", self.rows()[0].text())
+        self.assertIsNone(self.rows()[0].data(BADGES_ROLE).bpm)
 
     def test_badges(self):
         self.app.manage_midi_clock.send_program_change_to("Digitakt", 1, 3)
         self.app.manage_midi_clock.send_program_change_to("Syntakt", 2, 4)
         self.cue_widget.create_new_cue()
-        self.assertEqual(self.rows()[0].text(), "▶ 1. Cue 1  🔌0  ♩120  PC×2")
+        self.assertEqual(self.rows()[0].text(), "1. Cue 1  Patch 0  Tempo 120  PC×2 (live)")
+        self.assertEqual(self.rows()[0].data(BADGES_ROLE), CueBadges(cables=0, bpm=120.0, programs=2))
 
     def test_go_fires_standby_and_rows_show_live_and_standby(self):
         self.connect_digitakt()
@@ -101,8 +107,10 @@ class TestCueUI(_Base):
         rows = self.rows()
         self.assertEqual([r.data(LIVE_ROLE) for r in rows], [True, False])
         self.assertEqual([r.data(STANDBY_ROLE) for r in rows], [False, True])
-        self.assertTrue(rows[0].text().startswith("▶ 1."))
-        self.assertTrue(self.cue_widget._next_label.text().startswith("Next: 2. Cue 2"))
+        self.assertTrue(rows[0].text().startswith("1. Cue 1"))
+        self.assertTrue(rows[0].text().endswith("(live)"))
+        self.assertEqual(self.cue_widget._next_label.text(), "Next: 2. Cue 2")
+        self.assertEqual(self.cue_widget._next_badges.badges, CueBadges(cables=0, bpm=120.0))
 
         self.cue_widget._btn_go.click()
         self.assertEqual(self.app.cue_list.live_index, 1)
@@ -169,8 +177,9 @@ class TestCueUI(_Base):
         self.app.cue_list.add_cue(Cue("B"))
         self.cue_widget.go()
         rows = self.rows()
-        self.assertEqual([r.data(MARK_ROLE) for r in rows], ["▶", ""])
-        self.assertEqual([r.data(BODY_ROLE) for r in rows], ["1. A", "2. B"])
+        self.assertEqual([r.data(LIVE_ROLE) for r in rows], [True, False])
+        self.assertEqual([r.data(MODIFIED_ROLE) for r in rows], [False, False])
+        self.assertEqual([r.data(TITLE_ROLE) for r in rows], ["1. A", "2. B"])
 
     def test_playback_buttons_act_on_press(self):
         self.cue_widget.show()
@@ -233,7 +242,8 @@ class TestCueUI(_Base):
         cue = self.app.cue_list.live_cue
         self.connect_digitakt()
         self.patcher_widget.connectionChanged.emit()
-        self.assertIn("▶●", self.rows()[0].text())  # Modified marker
+        self.assertTrue(self.rows()[0].data(MODIFIED_ROLE))
+        self.assertIn("(live, modified)", self.rows()[0].text())
         self.app.manage_midi_clock.set_bpm(90)
 
         self.cue_widget._btn_save.click()
@@ -245,7 +255,7 @@ class TestCueUI(_Base):
 
         self.assertEqual(len(cue.patch.connections), 1)
         self.assertIsNone(cue.tempo)
-        self.assertNotIn("●", self.rows()[0].text())
+        self.assertFalse(self.rows()[0].data(MODIFIED_ROLE))
 
         self.cue_widget.open_capture("save")
         self.cue_widget.set_capture_checked(TEMPO_KEY, True)
@@ -490,14 +500,14 @@ class TestMainWidgetCues(_Base):
         self.main.cue_widget.refresh_cues()
         self.main.cue_editor_widget.refresh()
         self.main.cue_editor_widget.add_action(SetTempo(77))
-        self.assertIn("♩77", self.main.cue_widget._cue_list_widget.item(0).text())
+        self.assertIn("Tempo 77", self.main.cue_widget._cue_list_widget.item(0).text())
 
     def test_midi_changes_refresh_modified_marker(self):
         self.app.cue_list.add_cue(Cue("A", actions=[SetTempo(120)]))
         self.main.cue_widget.go()
-        self.assertNotIn("●", self.main.cue_widget._cue_list_widget.item(0).text())
+        self.assertFalse(self.main.cue_widget._cue_list_widget.item(0).data(MODIFIED_ROLE))
         self.main.transport_bar.bpm_stepper.plus_button.click()
-        self.assertIn("▶●", self.main.cue_widget._cue_list_widget.item(0).text())
+        self.assertTrue(self.main.cue_widget._cue_list_widget.item(0).data(MODIFIED_ROLE))
         self.assertEqual(self.app.manage_midi_clock.bpm, 121.0)
 
 

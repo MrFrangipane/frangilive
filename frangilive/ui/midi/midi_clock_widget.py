@@ -4,11 +4,13 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QSignalBlocker
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from pyside6helpers import icons as library_icons
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.midi_port import MidiPort
+from frangilive.ui import icons
 from frangilive.ui.metrics import GUTTER
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape
@@ -128,9 +130,20 @@ class MidiClockWidget(PatcherWidget):
         font.setPointSize(self._config.node_name_font_size)
         painter.setFont(font)
         playing = self._app.manage_midi_clock.playing
-        painter.setPen(QColor(self._config.primary_cable_color if playing else self._config.node_text_color))
+        color = QColor(self._config.primary_cable_color if playing else self._config.node_text_color)
+        painter.setPen(color)
         text_rect = rect.adjusted(0, self._config.node_name_rect_y_padding + self._config.node_name_rect_height, 0, 0)
-        painter.drawText(text_rect, Qt.AlignCenter, f"{'▶' if playing else '■'} {self._app.manage_midi_clock.bpm:g}")
+        # Play / stop icon, then the tempo: centered together
+        bpm_text = f"{self._app.manage_midi_clock.bpm:g}"
+        icon_size = painter.fontMetrics().height() * 3 // 4
+        gap = icon_size // 3
+        total_width = icon_size + gap + painter.fontMetrics().horizontalAdvance(bpm_text)
+        left = text_rect.center().x() - total_width / 2
+        icon = library_icons.pixmap("play_button" if playing else "stop", icon_size, color,
+                                    painter.device().devicePixelRatioF())
+        painter.drawPixmap(QPointF(left, text_rect.center().y() - icon_size / 2), icon)
+        painter.drawText(QRectF(left + icon_size + gap, text_rect.top(), total_width, text_rect.height()),
+                         Qt.AlignVCenter | Qt.AlignLeft, bpm_text)
 
     # -------------------------------------------------------------------------
     # Wire panel (left column)
@@ -162,6 +175,7 @@ class MidiClockWidget(PatcherWidget):
         self._program_stepper = Stepper("PC {}", 0, 127)
         layout.addWidget(self._program_stepper)
         self._send_program_button = QPushButton("Send PC")
+        icons.set_button_icon(self._send_program_button, "next")
         self._send_program_button.setMinimumHeight(_BUTTON_HEIGHT)
         self._send_program_button.clicked.connect(self._send_selected_program)
         layout.addWidget(self._send_program_button)
@@ -169,6 +183,7 @@ class MidiClockWidget(PatcherWidget):
 
         self._delete_wire_button = QPushButton("Delete wire")
         set_style_property(self._delete_wire_button, "accent", "2")
+        icons.set_button_icon(self._delete_wire_button, "trash")
         self._delete_wire_button.setMinimumHeight(_BUTTON_HEIGHT)
         self._delete_wire_button.clicked.connect(self._delete_selected_connection)
         layout.addWidget(self._delete_wire_button)
