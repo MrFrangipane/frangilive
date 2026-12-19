@@ -8,17 +8,17 @@ from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from frangilive.ui import icons
-from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_LABEL, TEMPO_ICON, CueBadges
+from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_ICON, TEMPO_ICON, CueBadges
 
 ICON_SIZE = 16
 ICON_GAP = 3  # Between a badge's icon and its number
 COLUMN_GAP = 10
 
-# (CueBadges field, icon name or None for a text label, CueBadges text property)
+# (CueBadges field, icon name, CueBadges text property)
 _COLUMNS = (
     ("cables", PATCH_ICON, "cables_text"),
     ("bpm", TEMPO_ICON, "bpm_text"),
-    ("programs", None, "programs_text"),
+    ("programs", PROGRAM_ICON, "programs_text"),
 )
 
 
@@ -42,8 +42,7 @@ class BadgeColumns:
             if not texts:
                 widths.append(0)
                 continue
-            lead = ICON_SIZE if icon_name else metrics.horizontalAdvance(PROGRAM_LABEL)
-            widths.append(lead + ICON_GAP + max(metrics.horizontalAdvance(t) for t in texts))
+            widths.append(ICON_SIZE + ICON_GAP + max(metrics.horizontalAdvance(t) for t in texts))
         return cls(tuple(widths))
 
 
@@ -51,21 +50,14 @@ def paint_badges(painter: QPainter, rect: QRect, badges: CueBadges, columns: Bad
     """Draws the badges left to right from rect's left, with the painter's font and pen. Empty cells stay empty."""
     device = painter.device()
     ratio = device.devicePixelRatioF() if device is not None else 1.0
-    metrics = painter.fontMetrics()
     x = rect.left()
     for (field, icon_name, text_property), width in zip(_COLUMNS, columns.widths):
         if not width:
             continue
         if getattr(badges, field) is not None:
-            if icon_name:
-                lead = ICON_SIZE
-                top = rect.top() + (rect.height() - ICON_SIZE) // 2
-                painter.drawPixmap(x, top, icons.pixmap(icon_name, ICON_SIZE, device_pixel_ratio=ratio))
-            else:
-                lead = metrics.horizontalAdvance(PROGRAM_LABEL)
-                painter.drawText(QRect(x, rect.top(), lead, rect.height()),
-                                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, PROGRAM_LABEL)
-            number_rect = QRect(x + lead + ICON_GAP, rect.top(), width - lead - ICON_GAP, rect.height())
+            top = rect.top() + (rect.height() - ICON_SIZE) // 2
+            painter.drawPixmap(x, top, icons.pixmap(icon_name, ICON_SIZE, device_pixel_ratio=ratio))
+            number_rect = QRect(x + ICON_SIZE + ICON_GAP, rect.top(), width - ICON_SIZE - ICON_GAP, rect.height())
             painter.drawText(number_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                              getattr(badges, text_property))
         x += width + COLUMN_GAP

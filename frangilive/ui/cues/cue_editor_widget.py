@@ -30,8 +30,8 @@ from frangilive.cues.domain.cue_action import (
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
 from frangilive.ui import icons
 from frangilive.ui.metrics import GUTTER
-from frangilive.ui.cues.colors import NO_COLOR_LABEL, swatch_pixmap
-from frangilive.ui.cues.labels import PATCH_ICON, TEMPO_ICON, action_icon, action_label, action_summary, key_label
+from frangilive.ui.cues.colors import NO_COLOR_LABEL, swatch_icon, swatch_pixmap
+from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_ICON, TEMPO_ICON, action_icon, action_summary, key_text
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 from frangilive.ui.widgets.tempo_dial_popup import TempoDialPopup
@@ -61,8 +61,6 @@ class _ActionRow(QWidget):
         self.icon_label = QLabel()
         if (icon_name := action_icon(action)) is not None:
             self.icon_label.setPixmap(icons.pixmap(icon_name, _ACTION_ICON_SIZE, widget=self))
-        else:
-            self.icon_label.setText(action_label(action))
         self.icon_label.setFixedWidth(44)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         set_style_property(self.icon_label, "role", "icon")
@@ -261,8 +259,8 @@ class CueEditorWidget(QWidget):
         self._add_button.setEnabled(cue is not None and self._editable)
         self._name_edit.setEnabled(cue is not None and self._editable)
         self._color_button.setEnabled(cue is not None and self._editable)
-        self._color_button.setIcon(swatch_pixmap(cue.color if cue is not None else None, _SWATCH_SIZE,
-                                                 self.devicePixelRatioF()))
+        self._color_button.setIcon(swatch_icon(cue.color if cue is not None else None, _SWATCH_SIZE,
+                                               self.devicePixelRatioF()))
         self._action_list.setDragEnabled(self._editable)
         with QSignalBlocker(self._name_edit):
             self._name_edit.setText(cue.name if cue is not None else "")
@@ -316,7 +314,7 @@ class CueEditorWidget(QWidget):
         duplicates = self._cue.duplicate_state_keys() if self._cue is not None else []
         self._warning.setVisible(bool(duplicates))
         if duplicates:
-            names = ", ".join(key_label(k) for k in duplicates)
+            names = ", ".join(key_text(k) for k in duplicates)
             self._warning_label.setText(f"Set more than once: {names}. The last one wins.")
 
     @property
@@ -333,7 +331,7 @@ class CueEditorWidget(QWidget):
                                  lambda: self.add_action(self._live_action(PATCH_KEY)))
         self._add_menu.addAction(icons.icon(TEMPO_ICON), "Tempo (live tempo)",
                                  lambda: self.add_action(self._live_action(TEMPO_KEY)))
-        programs = self._add_menu.addMenu("Program change")
+        programs = self._add_menu.addMenu(icons.icon(PROGRAM_ICON), "Program change")
         for instrument in self._app.device_library.instruments_with_midi:
             programs.addAction(instrument.name, lambda name=instrument.name: self.add_program_change(name))
 
@@ -394,7 +392,7 @@ class CueEditorWidget(QWidget):
         if self._cue is None or not self._editable or color == self._cue.color:
             return
         self._app.set_cue_color(self._cue, color)
-        self._color_button.setIcon(swatch_pixmap(self._cue.color, _SWATCH_SIZE, self.devicePixelRatioF()))
+        self._color_button.setIcon(swatch_icon(self._cue.color, _SWATCH_SIZE, self.devicePixelRatioF()))
         self.actionsChanged.emit()
 
     def _after_edit(self, rebuild: bool) -> None:

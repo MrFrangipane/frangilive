@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from frangilive.app import FrangiliveApp
+from frangilive.ui import icons
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, CueEditorWidget
 from frangilive.ui.cues.cue_widget import CueWidget
 from frangilive.ui.metrics import GUTTER
@@ -39,8 +40,10 @@ class MainWidget(QWidget):
         top_bar.setSpacing(GUTTER)
         self._context_buttons = QButtonGroup(self)
         self._context_buttons.setExclusive(True)
-        for index, text in ((self.AUDIO, "Audio"), (self.MIDI, "MIDI"), (self.CUE, "Cue")):
+        for index, text, icon_name in ((self.AUDIO, "Audio", "volume"), (self.MIDI, "MIDI", "metronome"),
+                                       (self.CUE, "Cue", "tasks")):
             button = QPushButton(text)
+            icons.set_button_icon(button, icon_name)
             button.setCheckable(True)
             button.setMinimumSize(96, 44)
             self._context_buttons.addButton(button, index)

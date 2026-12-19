@@ -27,7 +27,7 @@ from frangilive.cues.domain.cue_action import StateKey
 from frangilive.ui import icons
 from frangilive.ui.cues.colors import cue_color
 from frangilive.ui.cues.badges import BadgeColumns, CueBadgesWidget, paint_badges
-from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_label
+from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_icon, key_label
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.widgets import ConfirmButton
@@ -257,6 +257,7 @@ class CueWidget(QWidget):
         layout.addLayout(header)
 
         self._cue_list_widget = CueListWidget(self)
+        self._cue_list_widget.setAlternatingRowColors(True)
         self._cue_row_delegate = _CueRowDelegate(self._cue_list_widget)
         self._cue_list_widget.setItemDelegate(self._cue_row_delegate)
         self._cue_list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -519,6 +520,8 @@ class CueWidget(QWidget):
         columns = _CAPTURE_COLUMNS if len(keys) > 4 else 2
         for i, key in enumerate(keys):
             button = QPushButton(key_label(key))
+            if (icon_name := key_icon(key)) is not None:
+                icons.set_button_icon(button, icon_name)
             button.setCheckable(True)
             button.setChecked(key in checked)
             button.setMinimumHeight(BUTTON_HEIGHT)

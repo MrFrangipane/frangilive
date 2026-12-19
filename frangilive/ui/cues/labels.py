@@ -12,7 +12,8 @@ from frangilive.cues.domain.cue_action import (
 
 PATCH_ICON = "plug"  # pyside6helpers icon names
 TEMPO_ICON = "metronome"
-PROGRAM_LABEL = "PC"  # Program changes have no icon: shown as text
+PROGRAM_ICON = "pencil"
+PROGRAM_LABEL = "PC"  # In item texts, not shown: rows draw icons
 
 
 @dataclass(frozen=True)
@@ -72,33 +73,44 @@ def cue_row_text(index: int, cue: Cue, live: bool = False, modified: bool = Fals
 
 
 def key_label(key: StateKey) -> str:
-    """Capture toggle text: 'Patch', 'Tempo', 'PC Digitakt' (with the channel when not 1)."""
+    """Capture toggle text: 'Patch', 'Tempo', 'Digitakt' (with the channel when not 1), next to key_icon."""
     match key:
         case ("patch",):
             return "Patch"
         case ("tempo",):
             return "Tempo"
         case ("pc", instrument, channel):
-            return f"PC {instrument}" + (f" ch{channel}" if channel != 1 else "")
+            return f"{instrument}" + (f" ch{channel}" if channel != 1 else "")
     return " ".join(str(part) for part in key)
 
 
+def key_text(key: StateKey) -> str:
+    """key_label for plain text, where no icon tells program changes apart: 'Digitakt program'"""
+    return key_label(key) + (" program" if key[0] == "pc" else "")
+
+
+def key_icon(key: StateKey) -> str | None:
+    """pyside6helpers icon name for a capture toggle"""
+    match key[0]:
+        case "patch":
+            return PATCH_ICON
+        case "tempo":
+            return TEMPO_ICON
+        case "pc":
+            return PROGRAM_ICON
+    return None
+
+
 def action_icon(action: CueAction) -> str | None:
-    """pyside6helpers icon name, None for actions shown with text (see action_label)"""
+    """pyside6helpers icon name"""
     match action:
         case ApplyAudioPatch():
             return PATCH_ICON
         case SetTempo():
             return TEMPO_ICON
-    return None
-
-
-def action_label(action: CueAction) -> str:
-    """Text in place of an icon"""
-    match action:
         case SendMidiProgramChange():
-            return PROGRAM_LABEL
-    return "?"
+            return PROGRAM_ICON
+    return None
 
 
 def action_summary(action: CueAction) -> str:

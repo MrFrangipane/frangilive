@@ -4,7 +4,7 @@ Cue colours: the palette (frangilive.cues.domain.cue.CueColor) to colours, and t
 Mid-tone colours that read on the dark theme, on the live row's green fill as well as on the list background.
 """
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 
 from frangilive.cues.domain.cue import CueColor
 from frangilive.ui import icons
@@ -49,3 +49,11 @@ def swatch_pixmap(color: CueColor | None, size: int, device_pixel_ratio: float =
         painter.drawLine(rect.bottomLeft(), rect.topRight())
     painter.end()
     return pixmap
+
+
+def swatch_icon(color: CueColor | None, size: int, device_pixel_ratio: float = 1.0) -> QIcon:
+    """The swatch, not greyed out on a disabled button: the colour still reads in show mode"""
+    pixmap = swatch_pixmap(color, size, device_pixel_ratio)
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
+    return icon
