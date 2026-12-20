@@ -15,6 +15,7 @@ from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository
+from frangilive.jack.native_line_process import NativeLineProcess
 from frangilive.midi.domain.midi_clock import MidiClock, MidiClockTarget
 from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, pattern_to_regex
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
@@ -216,13 +217,14 @@ class TestJackMidiClockCommands(unittest.TestCase):
     def test_commands_address_output_indices(self):
         gateway = JackMidiClock()
         gateway.configure_outputs(["A", "B"])
-        gateway._process = _FakeProcess()
+        process = _FakeProcess()
+        gateway._process = NativeLineProcess("midi-clock", process)
         gateway.set_bpm(99.5)
         gateway.set_outputs({"B": (True, False)})
         gateway.start_transport()
         gateway.stop_transport()
         gateway.program_change("B", 16, 127)
-        self.assertEqual(gateway._process.lines, [
+        self.assertEqual(process.lines, [
             "BPM 99.5", "OUTPUT 0 0 0", "OUTPUT 1 1 0", "START", "STOP", "PROGRAM 1 16 127"])
         with self.assertRaises(RuntimeError):
             gateway.configure_outputs(["A"])

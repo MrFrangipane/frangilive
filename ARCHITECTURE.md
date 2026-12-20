@@ -32,12 +32,14 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 |---|---|---|
 | `devices` | The rig: instruments, their audio ports (JACK port names, mono or stereo) and MIDI inputs (JACK port name patterns). Read-only at runtime. | `DeviceLibrary`, `AudioInstrument`, `AudioPort`, `MidiPort` |
 | `patcher` | The audio patch: connections between instrument ports, with a level in dB. The connection graph is kept acyclic. | `Patcher`, `AudioConnection`, `ManageConnectionsUseCase` |
-| `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
+| `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. `JackAudioSystem` composes `JackServer` (aplay detection, `jack_control`), `OverwitchService` (systemd user unit) and `JackMatrixRouter`. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
 | `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`. | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
 | `ui` | PySide6 widgets: Audio (patcher), MIDI (clock) and Cue (editor) contexts, the transport bar, the cue sidebar. | `MainWidget`, `PatcherWidget`, `CueWidget` |
 
 Dependencies point from `cues` to `patcher`, `midi` and `devices`, and from everything to `devices`. Nothing depends on `ui`.
+
+`frangilive/jack/` is not a context: it holds the infrastructure the JACK adapters share (`native_binary()`, `NativeLineProcess`, `PortWiringWorker`), used only by `JackMatrixRouter` and `JackMidiClock`.
 
 ## Layers
 
@@ -80,13 +82,13 @@ Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fix
 
 ## Native processes
 
-Both live in `native/` (C11, JACK; see [native/README.md](native/README.md) for the full reference) and are built with `make -C native`. Python starts them with `subprocess.Popen` from `<root>/native/<binary>`, where `<root>` is the repository or the extracted release (PyInstaller adds both binaries under `native/`).
+Both live in `native/` (C11, JACK; see [native/README.md](native/README.md) for the full reference) and are built with `make -C native`. `NativeLineProcess.spawn` starts them from `native_binary(name)` (`frangilive/jack/native_binaries.py`), the one place that resolves `<root>/native/<binary>`: `<root>` is the repository from source, `sys._MEIPASS` in the PyInstaller bundle (the release adds both binaries under `native/`).
 
 ### Protocol
 
 Both use the same protocol:
 
-- Python writes one newline-terminated ASCII command to stdin, flushes, and reads exactly one response line from stdout. Calls are synchronous: `JackMidiClock` serialises them with a lock.
+- Python writes one newline-terminated ASCII command to stdin, flushes, and reads exactly one response line from stdout. Calls are synchronous: `NativeLineProcess` serialises them with a lock.
 - `OK` acknowledges the command; anything else (`ERR invalid command`, `ERR busy`, `ERR line too long`, or EOF if the process died) makes the gateway raise `RuntimeError`.
 - The first command doubles as a readiness handshake: its `OK` means the JACK ports are registered.
 - `QUIT` or closing stdin ends the process. On stop, the gateway closes stdin and waits up to 3 s before killing it.
@@ -94,7 +96,7 @@ Both use the same protocol:
 
 ### `jack-matrix`: audio routing
 
-`JackAudioSystem.configure_ports` numbers every distinct JACK port in the device library: sources (instrument outputs) become matrix inputs `in_N`, targets (instrument inputs) become outputs `out_N`, at most 128 of each. Once started, a worker thread connects each physical port to its matrix port every second, so devices that appear later (USB, Overwitch) get wired.
+`JackMatrixRouter.configure_ports` numbers every distinct JACK port in the device library: sources (instrument outputs) become matrix inputs `in_N`, targets (instrument inputs) become outputs `out_N`, at most 128 of each. Once started, a `PortWiringWorker` connects each physical port to its matrix port every second, so devices that appear later (USB, Overwitch) get wired; it logs each connection once when it goes missing and once when it is restored.
 
 A patch change is sent as one atomic `MATRIX in,out[,gain] ...` command listing every route; the gain is linear, converted from the connection's `level_db`. `SET in out 0|1` toggles a single route. The matrix fades changed routes (5 ms by default) at a block boundary, so a cue change is click-free and all routes switch together. Stereo/mono expansion (L→L/R→R, L+R→mono, mono→both) happens in `ManageConnectionsUseCase` before the gateway sees the routes.
 
