@@ -84,7 +84,7 @@ class TestIconsPaint(unittest.TestCase):
         self.main.transport_bar.play_button.click()  # Clock node shows the play icon
         self.main.show()
         self.assertFalse(self.main.cue_widget.grab().isNull())
-        self.assertFalse(self.main.midi_clock_widget.grab().isNull())
+        self.assertFalse(self.main.midi_context.grab().isNull())
         self.main.cue_editor_widget.refresh()
         self.assertFalse(self.main.cue_editor_widget.grab().isNull())
 

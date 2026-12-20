@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -23,6 +23,7 @@ from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, patter
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
+from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
 from frangilive.ui.midi.transport_bar import TransportBar
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -243,6 +244,7 @@ class TestMidiClockUI(_Base):
     def _widget(self):
         widget = MidiClockWidget(app=self.app)
         widget.resize(1000, 520)
+        self.panel = MidiWirePanel(self.app, widget)
         return widget, widget._calculate_node_rects()
 
     def test_clock_in_the_middle_and_devices_without_midi_disabled(self):
@@ -260,17 +262,17 @@ class TestMidiClockUI(_Base):
         widget._handle_release(target)
         self.assertEqual([t.instrument.name for t in self.app.midi_clock.targets], ["Big Sky"])
         self.assertEqual(self.clock.outputs, {"Fireface*Port 2": (True, True)})
-        self.assertTrue(widget._delete_wire_button.isEnabled())
-        self.assertIn("Big Sky", widget._target_label.text())
+        self.assertTrue(self.panel.delete_button.isEnabled())
+        self.assertIn("Big Sky", self.panel.target_label.text())
 
-        widget._transport_button.click()
+        self.panel.transport_button.click()
         self.assertEqual(self.clock.outputs, {"Fireface*Port 2": (True, False)})
-        widget._channel_stepper.plus_button.click()
+        self.panel.channel_stepper.plus_button.click()
         self.assertEqual(self.clock.program_changes, [])
         for _ in range(2):
-            widget._program_stepper.plus_button.click()
+            self.panel.program_stepper.plus_button.click()
         self.assertEqual(self.clock.program_changes, [("Fireface*Port 2", 2, 1), ("Fireface*Port 2", 2, 2)])
-        widget._program_stepper.minus_button.click()
+        self.panel.program_stepper.minus_button.click()
         self.assertEqual(self.clock.program_changes[-1], ("Fireface*Port 2", 2, 1))
 
         # Dragging to a device that already receives the clock, or between devices, does nothing
@@ -283,9 +285,26 @@ class TestMidiClockUI(_Base):
         widget._handle_release(rects["Syntakt"].center())
         self.assertEqual(len(self.app.midi_clock.targets), 1)
 
-        widget._delete_wire_button.click()
+        self.panel.delete_button.click()
         self.assertEqual(self.app.midi_clock.targets, [])
-        self.assertFalse(widget._delete_wire_button.isEnabled())
+        self.assertFalse(self.panel.delete_button.isEnabled())
+
+    def test_tapping_wire_panel_keeps_selection(self):
+        context = MidiContextWidget(app=self.app)
+        context.resize(1000, 520)
+        context.show()
+        canvas, panel = context.canvas, context.wire_panel
+        rects = canvas._calculate_node_rects()
+        source, target = rects[CLOCK_NODE.name].center(), rects["Big Sky"].center()
+        canvas._handle_press(source)
+        canvas._handle_move(target)
+        canvas._handle_release(target)
+        selected = canvas.selected_key
+        self.assertIsNotNone(selected)
+        QTest.mouseClick(panel, Qt.MouseButton.LeftButton, pos=QPoint(panel.width() // 2, panel.height() - 120))
+        QTest.mouseClick(panel.target_label, Qt.MouseButton.LeftButton, pos=QPoint(5, 5))
+        self.assertEqual(canvas.selected_key, selected)
+        context.close()
 
     def test_transport_bar(self):
         bar = TransportBar(app=self.app)
@@ -327,14 +346,14 @@ class TestMidiClockUI(_Base):
         bar.close()
 
     def test_wire_panel_is_a_left_column(self):
-        widget, rects = self._widget()
-        widget.show()
-        inspector = widget._wire_inspector.geometry()
-        self.assertEqual((inspector.x(), inspector.y(), inspector.height()), (0, 0, widget.height()))
-        self.assertEqual(widget._inspector_width(), inspector.width())
-        rects = widget._calculate_node_rects()
-        self.assertTrue(all(rect.left() >= inspector.right() for rect in rects.values()))
-        widget.close()
+        context = MidiContextWidget(app=self.app)
+        context.resize(1000, 520)
+        context.show()
+        panel, canvas = context.wire_panel.geometry(), context.canvas.geometry()
+        self.assertEqual((panel.x(), panel.y(), panel.height()), (0, 0, context.height()))
+        self.assertLess(panel.right(), canvas.left())
+        self.assertEqual(canvas.right(), context.width() - 1)
+        context.close()
 
     def test_paints(self):
         widget, _ = self._widget()
@@ -350,9 +369,9 @@ class TestMidiClockUI(_Base):
         self.assertTrue(main.cue_widget.isVisible())
         main._context_buttons.button(MainWidget.MIDI).click()
         self.assertEqual(main.context, MainWidget.MIDI)
-        self.assertTrue(main.midi_clock_widget.isVisible())
+        self.assertTrue(main.midi_context.isVisible())
         self.assertTrue(main.cue_widget.isVisible())  # The cue sidebar stays visible in every context
-        self.assertFalse(main.patcher_widget.isVisible())
+        self.assertFalse(main.audio_context.isVisible())
         main.close()
 
 

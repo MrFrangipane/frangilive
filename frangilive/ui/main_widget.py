@@ -5,9 +5,9 @@ from frangilive.ui import icons
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, CueEditorWidget
 from frangilive.ui.cues.cue_widget import CueWidget
 from frangilive.ui.metrics import GUTTER
-from frangilive.ui.midi.midi_clock_widget import MidiClockWidget
+from frangilive.ui.midi.midi_context_widget import MidiContextWidget
 from frangilive.ui.midi.transport_bar import TransportBar
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
 
 
 class MainWidget(QWidget):
@@ -53,18 +53,18 @@ class MainWidget(QWidget):
         top_bar.addWidget(self.transport_bar)
         editor.addLayout(top_bar)
 
-        self.patcher_widget = PatcherWidget(app=app)
-        self.midi_clock_widget = MidiClockWidget(app=app)
+        self.audio_context = AudioContextWidget(app=app)
+        self.midi_context = MidiContextWidget(app=app)
         self.cue_editor_widget = CueEditorWidget(app=app)
 
         self._stack = QStackedWidget()
-        self._stack.addWidget(self.patcher_widget)
-        self._stack.addWidget(self.midi_clock_widget)
+        self._stack.addWidget(self.audio_context)
+        self._stack.addWidget(self.midi_context)
         self._stack.addWidget(self.cue_editor_widget)
         editor.addWidget(self._stack, stretch=1)
         layout.addLayout(editor, stretch=1)
 
-        self.cue_widget = CueWidget(app=app, patcher_widget=self.patcher_widget)
+        self.cue_widget = CueWidget(app=app, audio_context=self.audio_context)
         layout.addWidget(self.cue_widget, stretch=0)
 
         self._context_buttons.idClicked.connect(self.set_context)
@@ -75,7 +75,7 @@ class MainWidget(QWidget):
         self.cue_editor_widget.actionsChanged.connect(self.cue_widget.refresh_cues)
         self.cue_editor_widget.editorRequested.connect(
             lambda name: self.set_context(self.AUDIO if name == AUDIO_EDITOR else self.MIDI))
-        self.midi_clock_widget.clockChanged.connect(self._on_clock_changed)
+        self.midi_context.clockChanged.connect(self._on_clock_changed)
         self.transport_bar.changed.connect(self._on_clock_changed)
 
         self.set_context(self.AUDIO)
@@ -90,8 +90,8 @@ class MainWidget(QWidget):
 
     def _on_live_changed(self, _index: int) -> None:
         self.transport_bar.sync()  # A cue may have recalled a tempo
-        self.midi_clock_widget.update()
+        self.midi_context.refresh()  # ... and MIDI settings
 
     def _on_clock_changed(self) -> None:
-        self.midi_clock_widget.update()  # Clock node shows tempo and transport
+        self.midi_context.refresh()  # Clock node shows tempo and transport
         self.cue_widget.refresh_cues()  # Modified marker

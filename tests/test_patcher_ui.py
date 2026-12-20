@@ -2,14 +2,16 @@ import os
 import unittest
 from PySide6.QtCore import Qt, QPointF, QPoint, QEvent
 from PySide6.QtGui import QMouseEvent, QPainter, QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
+from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
+from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.patcher.port_selector import PortSelectorDialog
 
@@ -33,6 +35,7 @@ class TestPatcherUI(unittest.TestCase):
         )
         self.widget = PatcherWidget(app=self.app)
         self.widget.resize(800, 600)
+        self.panel = AudioWirePanel(self.app, self.widget)
 
     def test_wire_inspector_selection_level_and_delete(self):
         source = self.app.device_library.get_instrument("Digitakt")
@@ -43,19 +46,36 @@ class TestPatcherUI(unittest.TestCase):
         connection = self.app.patcher.connections[0]
         pos = self.widget._connection_path(connection).pointAtPercent(0.5)
         self.widget._handle_press(pos)
-        self.assertEqual(self.widget._selected_connection(), connection)
-        self.assertFalse(self.widget._wire_inspector.isHidden())
-        self.assertIn(source.name, self.widget._source_label.text())
-        self.assertIn(target.name, self.widget._target_label.text())
-        self.assertEqual(self.widget._level_slider.maximum(), 60)
-        self.widget._level_slider.setValue(60)
+        self.assertEqual(self.widget.selected_connection(), connection)
+        self.assertIn(source.name, self.panel.source_label.text())
+        self.assertIn(target.name, self.panel.target_label.text())
+        self.assertEqual(self.panel.level_slider.maximum(), 60)
+        self.panel.level_slider.setValue(60)
         self.assertEqual(self.app.patcher.connections[0].level_db, 6.0)
         self.assertIsNot(self.app.patcher.connections[0], connection)
-        self.assertEqual(self.widget._selected_connection(), self.app.patcher.connections[0])
-        self.widget._delete_wire_button.click()
+        self.assertEqual(self.widget.selected_connection(), self.app.patcher.connections[0])
+        self.panel.delete_button.click()
         self.assertEqual(self.app.patcher.connections, [])
-        self.assertFalse(self.widget._wire_inspector.isHidden())
-        self.assertFalse(self.widget._level_slider.isEnabled())
+        self.assertFalse(self.panel.level_slider.isEnabled())
+
+    def test_tapping_wire_inspector_keeps_selection(self):
+        source = self.app.device_library.get_instrument("Digitakt")
+        target = self.app.device_library.get_instrument("Main LR")
+        self.assertTrue(self.app.connect(source.name, source.get_default_output().name,
+                                         target.name, target.get_default_input().name))
+        context = AudioContextWidget(app=self.app)
+        context.resize(800, 600)
+        context.show()
+        canvas, panel = context.canvas, context.wire_panel
+        self.assertLess(panel.geometry().right(), canvas.geometry().left())  # A side panel, not on the canvas
+        canvas._calculate_node_rects()
+        connection = self.app.patcher.connections[0]
+        canvas._handle_press(canvas._connection_path(connection).pointAtPercent(0.5))
+        for widget, pos in ((panel, QPoint(panel.width() // 2, panel.height() - 60)),
+                            (panel.source_label, QPoint(5, 5))):
+            QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=pos)
+            self.assertEqual(canvas.selected_connection(), connection)
+        context.close()
 
     def test_repeated_wire_taps_cycle_ports_and_wrap(self):
         from frangilive.devices.domain.audio_instrument import AudioInstrument
@@ -74,7 +94,7 @@ class TestPatcherUI(unittest.TestCase):
             self.widget._handle_press(pos)
             self.widget._handle_release(pos)
             self.assertEqual(self.widget._selected_key, self.widget._connection_key(connection))
-            self.assertEqual(self.widget._source_port_combo.currentText(), connection.source_port.name)
+            self.assertEqual(self.panel.source_port_combo.currentText(), connection.source_port.name)
         self.widget._handle_press(QPointF(0, 0))
         self.assertIsNone(self.widget._selected_key)
         self.widget._handle_press(pos)
@@ -82,7 +102,7 @@ class TestPatcherUI(unittest.TestCase):
         event = QMouseEvent(QEvent.MouseButtonDblClick, pos, pos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
         self.widget.mouseDoubleClickEvent(event)
         self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[1]))
-        self.widget._delete_selected_connection()
+        self.panel._delete()
         self.widget._handle_press(pos)
         self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[0]))
 
@@ -92,16 +112,15 @@ class TestPatcherUI(unittest.TestCase):
         key = (source.name, source.get_default_output().name,
                target.name, target.get_default_input().name)
         self.app.connect(*key)
-        self.widget._selected_key = key
-        self.widget.update()
+        self.widget.select(key)
         self.app.set_connection_level(*key, -12.3)
-        self.widget.update()
-        self.assertEqual(self.widget._level_slider.value(), -123)
-        self.assertIn("-12.3 dB", self.widget._level_label.text())
+        self.widget.refresh()
+        self.assertEqual(self.panel.level_slider.value(), -123)
+        self.assertIn("-12.3 dB", self.panel.level_label.text())
         self.app.disconnect(*key)
-        self.widget.update()
+        self.widget.refresh()
         self.assertIsNone(self.widget._selected_key)
-        self.assertFalse(self.widget._wire_inspector.isHidden())
+        self.assertFalse(self.panel.delete_button.isEnabled())
 
     def test_wire_inspector_follows_cue_navigation(self):
         from frangilive.ui.cues.cue_widget import CueWidget
@@ -111,19 +130,19 @@ class TestPatcherUI(unittest.TestCase):
         key = (source.name, source.get_default_output().name,
                target.name, target.get_default_input().name)
         self.app.connect(*key)
-        cues = CueWidget(app=self.app, patcher_widget=self.widget)
+        context = AudioContextWidget(app=self.app)
+        cues = CueWidget(app=self.app, audio_context=context)
         cues.create_new_cue()
         self.app.set_connection_level(*key, -8.0)
         cues.create_new_cue()
-        self.widget._selected_key = key
-        self.widget.update()
+        context.canvas.select(key)
         cues.go_to_previous_cue()
-        self.assertEqual(self.widget._level_slider.value(), 0)
+        self.assertEqual(context.wire_panel.level_slider.value(), 0)
         cues.go()
-        self.assertEqual(self.widget._level_slider.value(), -80)
+        self.assertEqual(context.wire_panel.level_slider.value(), -80)
         cues.empty_patch()
-        self.assertIsNone(self.widget._selected_key)
-        self.assertFalse(self.widget._wire_inspector.isHidden())
+        self.assertIsNone(context.canvas.selected_key)
+        self.assertFalse(context.wire_panel.delete_button.isEnabled())
 
     def test_wire_inspector_port_changes_preserve_level_and_reject_duplicates(self):
         from frangilive.devices.domain.audio_instrument import AudioInstrument
@@ -135,26 +154,25 @@ class TestPatcherUI(unittest.TestCase):
         self.app.device_library._audio_instruments_index.update({source.name: source, target.name: target})
         self.assertTrue(self.app.connect(source.name, "out1", target.name, "in1"))
         self.assertTrue(self.app.set_connection_level(source.name, "out1", target.name, "in1", -7.0))
-        self.widget._selected_key = (source.name, "out1", target.name, "in1")
-        self.widget.update()
-        self.assertEqual(self.widget._level_slider.orientation(), Qt.Vertical)
-        self.assertEqual(self.widget._wire_inspector.width(), WIRE_INSPECTOR_WIDTH + GUTTER)
-        self.widget._source_port_combo.setCurrentText("out2")
-        self.widget._target_port_combo.setCurrentText("in2")
+        self.widget.select((source.name, "out1", target.name, "in1"))
+        self.assertEqual(self.panel.level_slider.orientation(), Qt.Vertical)
+        self.assertEqual(self.panel.width(), WIRE_INSPECTOR_WIDTH)
+        self.panel.source_port_combo.setCurrentText("out2")
+        self.panel.target_port_combo.setCurrentText("in2")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
-        self.assertEqual(self.widget._selected_connection().level_db, -7.0)
+        self.assertEqual(self.widget.selected_connection().level_db, -7.0)
         self.assertTrue(self.app.connect(source.name, "out1", target.name, "in2"))
-        self.widget._source_port_combo.setCurrentText("out1")
+        self.panel.source_port_combo.setCurrentText("out1")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
-        self.assertEqual(self.widget._source_port_combo.currentText(), "out2")
+        self.assertEqual(self.panel.source_port_combo.currentText(), "out2")
         self.assertEqual(len(self.app.patcher.connections), 2)
 
         from unittest.mock import patch
         with patch.object(self.mock_audio, "set_connections", side_effect=ValueError("route conflict")):
-            self.widget._target_port_combo.setCurrentText("in1")
+            self.panel.target_port_combo.setCurrentText("in1")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
-        self.assertEqual(self.widget._target_port_combo.currentText(), "in2")
-        self.assertEqual(self.widget._selected_connection().level_db, -7.0)
+        self.assertEqual(self.panel.target_port_combo.currentText(), "in2")
+        self.assertEqual(self.widget.selected_connection().level_db, -7.0)
 
     def test_circular_layout_generation(self):
         rects = self.widget._calculate_node_rects()
@@ -214,9 +232,9 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(connections), 1)
         self.assertEqual(connections[0].source_port.name, digitakt.get_default_output().name)
         self.assertEqual(connections[0].target_port.name, main_lr.get_default_input().name)
-        self.assertEqual(self.widget._selected_connection(), connections[0])
-        self.assertEqual(self.widget._source_port_combo.currentText(), connections[0].source_port.name)
-        self.assertTrue(self.widget._level_slider.isEnabled())
+        self.assertEqual(self.widget.selected_connection(), connections[0])
+        self.assertEqual(self.panel.source_port_combo.currentText(), connections[0].source_port.name)
+        self.assertTrue(self.panel.level_slider.isEnabled())
 
     def test_configurable_timer_intervals(self):
         # Default intervals
@@ -342,7 +360,7 @@ class TestPatcherUI(unittest.TestCase):
 
         # Disconnect
         conn = self.app.patcher.connections[0]
-        self.widget._disconnect_connection(conn)
+        self.widget.disconnect_connection(conn)
         self.assertEqual(len(self.app.patcher.connections), 0)
 
     def test_paint_event_rendering(self):
@@ -698,17 +716,17 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(conns), 1)
         self.assertEqual(conns[0].source_port.name, "Out")
         self.assertEqual(conns[0].target_port.name, "Main L")
-        self.assertEqual(self.widget._selected_connection(), conns[0])
+        self.assertEqual(self.widget.selected_connection(), conns[0])
 
     def test_failed_connection_preserves_selection(self):
         source = self.app.device_library.get_instrument("Digitakt")
         target = self.app.device_library.get_instrument("Main LR")
         self.widget._connect_devices(source, "Track 1", target, "Main LR")
-        selected = self.widget._selected_connection()
+        selected = self.widget.selected_connection()
         self.widget._connect_devices(source, "Track 2", target, "Main LR")
         self.widget._connect_devices(source, "Track 1", target, "Main LR")
-        self.assertEqual(self.widget._selected_connection(), self.app.patcher.connections[1])
-        self.assertNotEqual(self.widget._selected_connection(), selected)
+        self.assertEqual(self.widget.selected_connection(), self.app.patcher.connections[1])
+        self.assertNotEqual(self.widget.selected_connection(), selected)
 
     def test_select_default_port_single_port_bypasses_dialog(self):
         mic = self.app.device_library.get_instrument("Microphone")

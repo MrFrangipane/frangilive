@@ -1,22 +1,17 @@
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QSignalBlocker
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 from pyside6helpers import icons as library_icons
-from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.midi_port import MidiPort
-from frangilive.ui import icons
-from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
-from frangilive.ui.widgets import Stepper
-from frangilive.ui.widgets.stepper import BUTTON_HEIGHT as _BUTTON_HEIGHT
 
 # The clock is drawn as a node in the middle of the device circle
 CLOCK_NODE = AudioInstrument(name="Clock")
@@ -46,15 +41,12 @@ class _ClockWires:
 
 class MidiClockWidget(PatcherWidget):
     """
-    MIDI context: the clock sits in the middle of the device circle. Drag from the clock to a device
-    to send it clock and transport. Tap a wire to choose what it receives (clock, transport), its MIDI
-    channel, and a program: stepping it sends the program change. The wire panel is a left column,
-    as in the audio patcher.
+    MIDI canvas: the clock sits in the middle of the device circle. Drag from the clock to a device
+    to send it clock and transport. Tap a wire to edit it in the wire panel (see MidiContextWidget).
     The Start/Stop button and the tempo are in the main window's top bar (TransportBar).
     """
 
     port_defaults_menu = False
-    clockChanged = Signal()  # A program change was sent: what a cue can capture
 
     def __init__(self, app: FrangiliveApp, config: PatcherWidgetConfig | None = None, parent: QWidget | None = None):
         super().__init__(app=app, config=config if config is not None else PatcherWidgetConfig(wire_curvature=0.0),
@@ -66,9 +58,6 @@ class MidiClockWidget(PatcherWidget):
 
     def _patcher_view(self, app: FrangiliveApp):
         return _ClockWires(app)
-
-    def _inspector_width(self) -> int:
-        return self._wire_inspector.width()
 
     def _outputs(self, device: AudioInstrument) -> list:
         return [CLOCK_PORT] if device is CLOCK_NODE else []
@@ -110,12 +99,12 @@ class MidiClockWidget(PatcherWidget):
         if self._app.connect_midi_clock(target.name, target_port):
             self._selected_key = (CLOCK_NODE.name, CLOCK_PORT.name, target.name, target_port)
             self.connectionChanged.emit()
-        self.update()
+        self.refresh()
 
-    def _disconnect_connection(self, connection: ClockWire):
+    def disconnect_connection(self, connection: ClockWire):
         if self._app.disconnect_midi_clock(connection.target_instrument.name):
             self.connectionChanged.emit()
-        self.update()
+        self.refresh()
 
     def _draw_device_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):
         super()._draw_device_nodes(painter, node_rects)
@@ -142,92 +131,3 @@ class MidiClockWidget(PatcherWidget):
         painter.drawPixmap(QPointF(left, text_rect.center().y() - icon_size / 2), icon)
         painter.drawText(QRectF(left + icon_size + gap, text_rect.top(), total_width, text_rect.height()),
                          Qt.AlignVCenter | Qt.AlignLeft, bpm_text)
-
-    # -------------------------------------------------------------------------
-    # Wire panel (left column)
-    # -------------------------------------------------------------------------
-
-    def _init_wire_inspector(self):
-        self._wire_inspector = QWidget(self)
-        self._wire_inspector.setFixedWidth(WIRE_INSPECTOR_WIDTH + GUTTER)
-        layout = QVBoxLayout(self._wire_inspector)
-        layout.setContentsMargins(0, 0, GUTTER, 0)  # Gutter before the canvas
-        self._target_label = QLabel()
-        self._target_label.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self._target_label)
-
-        flags = QHBoxLayout()
-        self._clock_button = QPushButton("Clock")
-        self._transport_button = QPushButton("Transport")
-        for button in (self._clock_button, self._transport_button):
-            button.setCheckable(True)
-            button.setMinimumHeight(_BUTTON_HEIGHT)
-            flags.addWidget(button)
-        self._clock_button.toggled.connect(lambda checked: self._set_selected_flags(clock=checked))
-        self._transport_button.toggled.connect(lambda checked: self._set_selected_flags(transport=checked))
-        layout.addLayout(flags)
-
-        self._channel_stepper = Stepper("Ch {}", 1, 16)
-        self._channel_stepper.valueChanged.connect(self._set_selected_channel)
-        layout.addWidget(self._channel_stepper)
-        self._program_stepper = Stepper("PC {}", 0, 127)
-        self._program_stepper.valueChanged.connect(self._send_selected_program)  # Each step sends it
-        layout.addWidget(self._program_stepper)
-        layout.addStretch(1)
-
-        self._delete_wire_button = QPushButton("Delete wire")
-        set_style_property(self._delete_wire_button, "accent", "2")
-        icons.set_button_icon(self._delete_wire_button, "trash")
-        self._delete_wire_button.setMinimumHeight(_BUTTON_HEIGHT)
-        self._delete_wire_button.clicked.connect(self._delete_selected_connection)
-        layout.addWidget(self._delete_wire_button)
-        self._synced_key = None
-        self._wire_inspector.show()
-        self._sync_wire_inspector()
-
-    def _selected_target(self):
-        return self._app.midi_clock.get_target(self._selected_key[2]) if self._selected_connection() else None
-
-    def _sync_wire_inspector(self):
-        target = self._selected_target()
-        if target is None:
-            self._selected_key = None
-        for control in (self._clock_button, self._transport_button, self._channel_stepper, self._program_stepper,
-                        self._delete_wire_button):
-            control.setEnabled(target is not None)
-        self._target_label.setText(f"{target.instrument.name} ({target.port.name})" if target else "Tap a wire")
-        with QSignalBlocker(self._clock_button), QSignalBlocker(self._transport_button):
-            self._clock_button.setChecked(bool(target and target.clock))
-            self._transport_button.setChecked(bool(target and target.transport))
-        self._channel_stepper.setValue(target.channel if target else 1)
-        # Keep the program being dialed in until another wire is selected
-        if self._selected_key != self._synced_key:
-            self._program_stepper.setValue(target.program if target else 0)
-            self._synced_key = self._selected_key
-
-    def _set_selected_flags(self, clock: bool | None = None, transport: bool | None = None):
-        target = self._selected_target()
-        if target is not None:
-            self._app.set_midi_clock_flags(target.instrument.name, clock=clock, transport=transport)
-        self.update()
-
-    def _set_selected_channel(self, channel: int):
-        target = self._selected_target()
-        if target is not None:
-            self._app.set_midi_channel(target.instrument.name, channel)
-        self.update()
-
-    def _send_selected_program(self):
-        target = self._selected_target()
-        if target is not None:
-            if self._app.send_midi_program_change(target.instrument.name, self._program_stepper.value()):
-                self.clockChanged.emit()
-        self.update()
-
-    # -------------------------------------------------------------------------
-    # Layout
-    # -------------------------------------------------------------------------
-
-    def resizeEvent(self, event):
-        QWidget.resizeEvent(self, event)
-        self._wire_inspector.setGeometry(0, 0, self._wire_inspector.width(), self.height())

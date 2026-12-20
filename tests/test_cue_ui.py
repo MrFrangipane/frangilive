@@ -16,8 +16,8 @@ from frangilive.ui.cues.cue_widget import (
 )
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
-from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER, WIRE_INSPECTOR_WIDTH
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, WIRE_INSPECTOR_WIDTH
+from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
@@ -49,8 +49,8 @@ class TestCueUI(_Base):
 
     def setUp(self):
         super().setUp()
-        self.patcher_widget = PatcherWidget(app=self.app)
-        self.cue_widget = CueWidget(app=self.app, patcher_widget=self.patcher_widget)
+        self.audio_context = AudioContextWidget(app=self.app)
+        self.cue_widget = CueWidget(app=self.app, audio_context=self.audio_context)
         self.cue_widget.resize(300, 600)
 
     def rows(self):
@@ -242,7 +242,7 @@ class TestCueUI(_Base):
         self.cue_widget.create_new_cue([PATCH_KEY])
         cue = self.app.cue_list.live_cue
         self.connect_digitakt()
-        self.patcher_widget.connectionChanged.emit()
+        self.audio_context.connectionChanged.emit()
         self.assertTrue(self.rows()[0].data(MODIFIED_ROLE))
         self.assertIn("(live, modified)", self.rows()[0].text())
         self.app.manage_midi_clock.set_bpm(90)
@@ -524,13 +524,12 @@ class TestMainWidgetCues(_Base):
             self.assertTrue(self.main.cue_widget.isVisible())
 
     def test_panel_widths_stay_fixed_across_contexts_and_modes(self):
-        expected_inspector_width = WIRE_INSPECTOR_WIDTH + GUTTER
         for context in (MainWidget.AUDIO, MainWidget.MIDI, MainWidget.CUE):
             self.main.set_context(context)
             for editable in (True, False):
                 self.main.cue_widget.set_edit_mode(editable)
-                self.assertEqual(self.main.patcher_widget._wire_inspector.width(), expected_inspector_width)
-                self.assertEqual(self.main.midi_clock_widget._wire_inspector.width(), expected_inspector_width)
+                self.assertEqual(self.main.audio_context.wire_panel.width(), WIRE_INSPECTOR_WIDTH)
+                self.assertEqual(self.main.midi_context.wire_panel.width(), WIRE_INSPECTOR_WIDTH)
                 self.assertEqual(self.main.cue_widget.width(), CUE_SIDEBAR_WIDTH)
 
     def test_transport_bar_follows_cues(self):

@@ -33,14 +33,12 @@ class PatcherPainterMixin:
     """Painting and rendering behavior for PatcherWidget."""
 
     def paintEvent(self, event):
-        self._sync_wire_inspector()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.TextAntialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
-        # The canvas only: the wire panel sits on the window background
-        canvas = QRectF(self.rect()).adjusted(self._inspector_width(), 0, 0, 0)
+        canvas = QRectF(self.rect())
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(self._config.background_color))
         painter.drawRoundedRect(canvas, CANVAS_RADIUS, CANVAS_RADIUS)
@@ -61,7 +59,7 @@ class PatcherPainterMixin:
         center_x = self._canvas_center().x()
         center_y = self.height() / 2.0
         margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
-        radius = max(self._config.min_layout_radius, min(self.width() - self._inspector_width(), self.height()) / 2.0 - margin)
+        radius = max(self._config.min_layout_radius, min(self.width(), self.height()) / 2.0 - margin)
 
         pen = QPen(QColor(*self._config.background_circle_color))
         pen.setWidth(self._config.background_circle_width)

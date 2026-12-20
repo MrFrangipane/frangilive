@@ -29,7 +29,7 @@ from frangilive.ui.cues.colors import cue_color
 from frangilive.ui.cues.badges import BadgeColumns, CueBadgesWidget, paint_badges
 from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_icon, key_label
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
 from frangilive.ui.widgets import ConfirmButton
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
@@ -206,12 +206,12 @@ class CueWidget(QWidget):
     def __init__(
         self,
         app: FrangiliveApp,
-        patcher_widget: PatcherWidget | None = None,
+        audio_context: AudioContextWidget | None = None,
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
         self._app = app
-        self._patcher_widget = patcher_widget
+        self._audio_context = audio_context
         self._edit_mode = True
         self._capture_mode: str | None = None  # "save" or "new" while the capture panel is open
         self._capture_buttons: list[tuple[StateKey, QPushButton]] = []
@@ -230,9 +230,9 @@ class CueWidget(QWidget):
         self._init_ui()
         self.refresh_cues()
 
-        if self._patcher_widget is not None:
-            self.patchChanged.connect(self._patcher_widget.update)
-            self._patcher_widget.connectionChanged.connect(self.refresh_cues)
+        if self._audio_context is not None:
+            self.patchChanged.connect(self._audio_context.refresh)
+            self._audio_context.connectionChanged.connect(self.refresh_cues)
 
     # -------------------------------------------------------------------------
     # UI
@@ -600,8 +600,8 @@ class CueWidget(QWidget):
         self._after_cues_edited()
         if cue_list.live_cue is not live_before:
             self._after_live_change()
-            if self._patcher_widget is not None and cue_list.live_cue is None:
-                self._patcher_widget.connectionChanged.emit()
+            if self._audio_context is not None and cue_list.live_cue is None:
+                self._audio_context.connectionChanged.emit()
 
     def _after_cues_edited(self):
         self.refresh_cues()
@@ -613,7 +613,7 @@ class CueWidget(QWidget):
         """Clears all live connections from the patcher and audio router."""
         self._app.empty_patch()
         self.patchChanged.emit()
-        if self._patcher_widget is not None:
-            self._patcher_widget.connectionChanged.emit()
+        if self._audio_context is not None:
+            self._audio_context.connectionChanged.emit()
         else:
             self.refresh_cues()
