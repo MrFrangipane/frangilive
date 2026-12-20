@@ -1,5 +1,5 @@
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
@@ -9,6 +9,7 @@ from frangilive.ui.graph.canvas import GraphCanvas
 from frangilive.ui.graph.config import GraphCanvasConfig
 from frangilive.ui.graph.context_widget import GraphContextWidget, WirePanel
 from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
+from frangilive.ui.widgets import FineSlider
 
 
 class AudioWirePanel(WirePanel):
@@ -33,7 +34,7 @@ class AudioWirePanel(WirePanel):
             combo.currentTextChanged.connect(self._set_ports)
         self.level_label = QLabel()
         layout.addWidget(self.level_label)
-        self.level_slider = QSlider(Qt.Vertical)
+        self.level_slider = FineSlider(Qt.Vertical, reset_value=0)  # 0.0 dB
         self.level_slider.setRange(-200, 60)
         self.level_slider.valueChanged.connect(self._set_level)
         layout.addWidget(self.level_slider, 1, Qt.AlignHCenter)
