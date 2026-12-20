@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 
 from PySide6.QtCore import QModelIndex, QPoint, QSignalBlocker, QSize, Qt, QTimer, Signal
@@ -29,6 +31,7 @@ from frangilive.cues.domain.cue_action import (
 )
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
 from frangilive.ui import icons
+from frangilive.ui.app_events import subscribe
 from frangilive.ui.cues.colors import NO_COLOR_LABEL, swatch_icon, swatch_pixmap
 from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_ICON, TEMPO_ICON, action_icon, action_summary, key_text
 from frangilive.ui.metrics import GUTTER
@@ -150,9 +153,9 @@ class CueEditorWidget(QWidget):
     """
     Cue tab: edits the standby cue's ordered actions. Drag rows to reorder, the cross to remove, "Add action"
     to add. Tempo and program are edited inline; tapping an action opens its editor (patch: Audio, MIDI: MIDI).
-    Read-only in Show mode.
+    Read-only in Show mode. Follows the app's cues_changed, except for its own edits: it updates its rows
+    itself, keeping the one being edited (its stepper may be auto-repeating, or Qt may be moving it).
     """
-    actionsChanged = Signal()
     editorRequested = Signal(str)  # AUDIO_EDITOR or MIDI_EDITOR
 
     def __init__(self, app: FrangiliveApp, parent: QWidget | None = None):
@@ -160,8 +163,22 @@ class CueEditorWidget(QWidget):
         self._app = app
         self._cue: Cue | None = None
         self._editable = True
+        self._editing = False
         self._init_ui()
         self.refresh()
+        subscribe(self, app.cues_changed, self._on_cues_changed)
+
+    def _on_cues_changed(self) -> None:
+        if not self._editing:
+            self.refresh()
+
+    @contextmanager
+    def _own_edit(self) -> Iterator[None]:
+        self._editing = True
+        try:
+            yield
+        finally:
+            self._editing = False
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
@@ -324,37 +341,47 @@ class CueEditorWidget(QWidget):
     def add_action(self, action: CueAction) -> None:
         if self._cue is None or not self._editable:
             return
-        self._app.add_cue_action(self._cue, action)
+        with self._own_edit():
+            self._app.add_cue_action(self._cue, action)
         self._after_edit(rebuild=True)
 
     def remove_action(self, index: int) -> None:
         if self._cue is None or not self._editable:
             return
-        if self._app.remove_cue_action(self._cue, index) is not None:
+        with self._own_edit():
+            removed = self._app.remove_cue_action(self._cue, index)
+        if removed is not None:
             self._after_edit(rebuild=True)
 
     def move_action(self, source: int, destination: int) -> None:
         if self._cue is None or not self._editable:
             return
-        if self._app.move_cue_action(self._cue, source, destination):
+        with self._own_edit():
+            moved = self._app.move_cue_action(self._cue, source, destination)
+        if moved:
             self._after_edit(rebuild=True)
 
     def _on_row_edited(self, row: _ActionRow, action: CueAction) -> None:
         index = self._row_index(row)
-        if self._cue is not None and self._editable and self._app.replace_cue_action(self._cue, index, action):
+        if self._cue is None or not self._editable:
+            return
+        with self._own_edit():
+            replaced = self._app.replace_cue_action(self._cue, index, action)
+        if replaced:
             self._after_edit(rebuild=False)  # Keep the row: its stepper may be auto-repeating
 
     def _on_rows_moved(self, _parent: QModelIndex, start: int, _end: int, _destination: QModelIndex, row: int):
         # The list moved its row already: move the action, then rebuild the rows from the cue once Qt is done
         destination = row - 1 if row > start else row
-        if self._cue is not None and self._app.move_cue_action(self._cue, start, destination):
-            self.actionsChanged.emit()
+        if self._cue is not None:
+            with self._own_edit():
+                self._app.move_cue_action(self._cue, start, destination)
         QTimer.singleShot(0, self.refresh)
 
     def _rename(self) -> None:
         if self._cue is not None and self._editable and self._name_edit.text() != self._cue.name:
-            self._app.rename_cue(self._cue, self._name_edit.text())
-            self.actionsChanged.emit()
+            with self._own_edit():
+                self._app.rename_cue(self._cue, self._name_edit.text())
 
     def _open_color_popup(self) -> None:
         if self._cue is not None and self._editable:
@@ -365,12 +392,11 @@ class CueEditorWidget(QWidget):
         """None for no colour"""
         if self._cue is None or not self._editable or color == self._cue.color:
             return
-        self._app.set_cue_color(self._cue, color)
+        with self._own_edit():
+            self._app.set_cue_color(self._cue, color)
         self._color_button.setIcon(swatch_icon(self._cue.color, _SWATCH_SIZE, self.devicePixelRatioF()))
-        self.actionsChanged.emit()
 
     def _after_edit(self, rebuild: bool) -> None:
         if rebuild:
             self._rebuild_rows()
         self._refresh_warning()
-        self.actionsChanged.emit()

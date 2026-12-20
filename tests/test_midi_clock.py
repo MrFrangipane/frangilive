@@ -318,7 +318,7 @@ class TestMidiClockUI(_Base):
         bar = TransportBar(app=self.app)
         bar.show()
         changes = []
-        bar.changed.connect(lambda: changes.append(True))
+        self.app.clock_changed.subscribe(lambda: changes.append(True))
         self.assertIsNone(bar.bpm_stepper.dial_popup)
         QTest.mouseClick(bar.bpm_stepper._label, Qt.MouseButton.LeftButton)
         dial_popup = bar.bpm_stepper.dial_popup

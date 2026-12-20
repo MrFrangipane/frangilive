@@ -16,6 +16,8 @@ class MainWidget(QWidget):
 
     The top bar switches the editor between Audio (patcher), MIDI (MIDI clock) and Cue (standby cue's
     actions), and holds the tempo and Start/Stop. The cue sidebar (playback) stays visible in every context.
+
+    Each widget follows the app's change events itself: only UI state (context, edit mode) is wired here.
     """
 
     AUDIO = 0
@@ -64,19 +66,13 @@ class MainWidget(QWidget):
         editor.addWidget(self._stack, stretch=1)
         layout.addLayout(editor, stretch=1)
 
-        self.cue_widget = CueWidget(app=app, audio_context=self.audio_context)
+        self.cue_widget = CueWidget(app=app)
         layout.addWidget(self.cue_widget, stretch=0)
 
         self._context_buttons.idClicked.connect(self.set_context)
-        self.cue_widget.cueChanged.connect(self._on_live_changed)
-        self.cue_widget.standbyChanged.connect(self.cue_editor_widget.refresh)
-        self.cue_widget.cuesEdited.connect(self.cue_editor_widget.refresh)
         self.cue_widget.editModeChanged.connect(self.cue_editor_widget.set_editable)
-        self.cue_editor_widget.actionsChanged.connect(self.cue_widget.refresh_cues)
         self.cue_editor_widget.editorRequested.connect(
             lambda name: self.set_context(self.AUDIO if name == AUDIO_EDITOR else self.MIDI))
-        self.midi_context.clockChanged.connect(self._on_clock_changed)
-        self.transport_bar.changed.connect(self._on_clock_changed)
 
         self.set_context(self.AUDIO)
 
@@ -87,11 +83,3 @@ class MainWidget(QWidget):
     def set_context(self, context: int) -> None:
         self._context_buttons.button(context).setChecked(True)
         self._stack.setCurrentIndex(context)
-
-    def _on_live_changed(self, _index: int) -> None:
-        self.transport_bar.sync()  # A cue may have recalled a tempo
-        self.midi_context.refresh()  # ... and MIDI settings
-
-    def _on_clock_changed(self) -> None:
-        self.midi_context.refresh()  # Clock node shows tempo and transport
-        self.cue_widget.refresh_cues()  # Modified marker

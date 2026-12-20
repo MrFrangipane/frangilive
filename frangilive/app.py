@@ -10,6 +10,7 @@ from frangilive.cues.domain.cue_list import CueList, CueListView
 from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.interfaces.device_repository import DeviceRepository
+from frangilive.events import Event
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 from frangilive.midi.domain.midi_clock import MidiClock
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
@@ -25,6 +26,12 @@ class FrangiliveApp:
 
     Every collaborator is injected (see frangilive/bootstrap.py): the app picks no infrastructure, and building
     it sends nothing to the outputs until start_app() runs the startup sequence.
+
+    Change events (frangilive.events.Event, no payload) are emitted once a command has succeeded:
+    - patch_changed: the audio patch (connections, ports, levels).
+    - clock_changed: the MIDI state: live and project tempo, transport, clock targets, programs sent.
+    - cues_changed: the cue list's content (cues, actions, names, colours) or the standby position.
+    - live_changed: the live position. A recall also emits the other three: it may change any of them.
     """
 
     def __init__(
@@ -48,6 +55,31 @@ class FrangiliveApp:
         self._engine = ManageAudioEngineUseCase(audio_engine)
         self._midi = ManageMidiClockUseCase(self._clock_gateway, self._cue_list.midi_clock, self._device_library)
         self._cues = ManageCuesUseCase(self._cue_list, self._connections, self._patcher, self._midi)
+
+        self.patch_changed = Event("patch_changed")
+        self.clock_changed = Event("clock_changed")
+        self.cues_changed = Event("cues_changed")
+        self.live_changed = Event("live_changed")
+
+    def _notify(self, *events: Event) -> None:
+        for event in events:
+            event.emit()
+
+    def _activated(self, cue: Cue | None) -> Cue | None:
+        """After a fire or a recall: the live position and anything it applied may have changed."""
+        if cue is not None:
+            self._notify(self.live_changed, self.cues_changed, self.patch_changed, self.clock_changed)
+        return cue
+
+    def _patch_changed(self, changed: bool) -> bool:
+        if changed:
+            self.patch_changed.emit()
+        return changed
+
+    def _cues_changed(self, result):
+        if result is not None and result is not False:
+            self.cues_changed.emit()
+        return result
 
     # Read-only state
 
@@ -101,13 +133,14 @@ class FrangiliveApp:
 
     def clear_connections(self) -> None:
         self._connections.clear_all_connections()
+        self.patch_changed.emit()
 
     def start_clock_output(self) -> None:
         self._clock_gateway.start()
 
     def recall_live_cue(self) -> Cue | None:
         """Re-applies the full state at the live cue. Needs running outputs: program changes sent before are dropped."""
-        return self._cues.recall_live_cue()
+        return self._activated(self._cues.recall_live_cue())
 
     # Persistence
 
@@ -124,24 +157,27 @@ class FrangiliveApp:
             self._cues.cue_list = loaded
             self._midi.replace(self._cue_list.midi_clock)
             self._cues.recall_live_cue()
+            self._notify(self.live_changed, self.cues_changed, self.patch_changed, self.clock_changed)
             return self.cues
         return None
 
     # Audio patch
 
     def connect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        return self._connections.connect(source_name, source_port_name, target_name, target_port_name)
+        return self._patch_changed(self._connections.connect(source_name, source_port_name, target_name, target_port_name))
 
     def disconnect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        return self._connections.disconnect(source_name, source_port_name, target_name, target_port_name)
+        return self._patch_changed(
+            self._connections.disconnect(source_name, source_port_name, target_name, target_port_name))
 
     def set_connection_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
         """Moves a connection to other ports of the same devices."""
-        return self._connections.set_ports(connection, source_port_name, target_port_name)
+        return self._patch_changed(self._connections.set_ports(connection, source_port_name, target_port_name))
 
     def set_connection_level(self, source_name: str, source_port_name: str, target_name: str,
                              target_port_name: str, level_db: float) -> bool:
-        return self._connections.set_level(source_name, source_port_name, target_name, target_port_name, level_db)
+        return self._patch_changed(
+            self._connections.set_level(source_name, source_port_name, target_name, target_port_name, level_db))
 
     # MIDI clock
 
@@ -163,7 +199,10 @@ class FrangiliveApp:
 
     def send_program_change_to(self, instrument_name: str, channel: int, program: int) -> bool:
         """Program change to any channel of a device's first MIDI input, clock target or not. Not persisted."""
-        return self._midi.send_program_change_to(instrument_name, channel, program)
+        sent = self._midi.send_program_change_to(instrument_name, channel, program)
+        if sent:
+            self.clock_changed.emit()
+        return sent
 
     def set_midi_bpm(self, bpm: float) -> float:
         bpm = self._midi.set_bpm(bpm)
@@ -172,9 +211,11 @@ class FrangiliveApp:
 
     def start_midi_transport(self) -> None:
         self._midi.start()
+        self.clock_changed.emit()
 
     def stop_midi_transport(self) -> None:
         self._midi.stop()
+        self.clock_changed.emit()
 
     def _save_midi_change(self, changed: bool) -> bool:
         """
@@ -183,28 +224,30 @@ class FrangiliveApp:
         """
         if changed:
             self.save_cues()
+            self.clock_changed.emit()
         return changed
 
     def empty_patch(self) -> None:
         self._cues.empty_patch()
+        self.patch_changed.emit()
 
     # Cue playback
 
     def go(self) -> Cue | None:
         """GO: fires the standby cue."""
-        return self._cues.go()
+        return self._activated(self._cues.go())
 
     def select_cue(self, index: int) -> Cue | None:
-        return self._cues.select_cue(index)
+        return self._cues_changed(self._cues.select_cue(index))
 
     def jump_to_cue(self, index: int) -> Cue | None:
-        return self._cues.jump_to_cue(index)
+        return self._activated(self._cues.jump_to_cue(index))
 
     def go_to_first_cue(self) -> Cue | None:
-        return self._cues.go_to_first_cue()
+        return self._activated(self._cues.go_to_first_cue())
 
     def go_to_previous_cue(self) -> Cue | None:
-        return self._cues.go_to_previous_cue()
+        return self._activated(self._cues.go_to_previous_cue())
 
     def is_live_cue_modified(self) -> bool:
         return self._cues.is_live_cue_modified()
@@ -215,28 +258,39 @@ class FrangiliveApp:
         return self._cues.capture_keys(cue)
 
     def create_cue(self, keys: Iterable[StateKey] | None = None, name: str | None = None) -> Cue:
-        return self._cues.create_cue(keys, name)
+        cue = self._cues.create_cue(keys, name)
+        self._notify(self.cues_changed, self.live_changed)  # The new cue is live: nothing is applied
+        return cue
 
     def save_live_cue(self, keys: Iterable[StateKey] | None = None) -> Cue | None:
-        return self._cues.save_live_cue(keys)
+        return self._cues_changed(self._cues.save_live_cue(keys))
 
     def delete_cue(self, index: int | None = None) -> Cue | None:
-        return self._cues.delete_cue(index)
+        live_before = self._cue_list.live_cue
+        removed = self._cues.delete_cue(index)
+        if removed is not None:
+            self.cues_changed.emit()
+            if self._cue_list.live_cue is not live_before:  # The cue taking its place was recalled
+                self._notify(self.live_changed, self.patch_changed, self.clock_changed)
+        return removed
 
     def add_cue_action(self, cue: Cue, action: CueAction) -> None:
         self._cues.add_action(cue, action)
+        self.cues_changed.emit()
 
     def remove_cue_action(self, cue: Cue, index: int) -> CueAction | None:
-        return self._cues.remove_action(cue, index)
+        return self._cues_changed(self._cues.remove_action(cue, index))
 
     def move_cue_action(self, cue: Cue, source: int, destination: int) -> bool:
-        return self._cues.move_action(cue, source, destination)
+        return self._cues_changed(self._cues.move_action(cue, source, destination))
 
     def replace_cue_action(self, cue: Cue, index: int, action: CueAction) -> bool:
-        return self._cues.replace_action(cue, index, action)
+        return self._cues_changed(self._cues.replace_action(cue, index, action))
 
     def rename_cue(self, cue: Cue, name: str) -> None:
         self._cues.rename_cue(cue, name)
+        self.cues_changed.emit()
 
     def set_cue_color(self, cue: Cue, color: CueColor | None) -> None:
         self._cues.set_cue_color(cue, color)
+        self.cues_changed.emit()

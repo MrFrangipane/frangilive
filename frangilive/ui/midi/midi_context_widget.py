@@ -1,4 +1,4 @@
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyside6helpers.css import set_style_property
 
@@ -16,7 +16,6 @@ class MidiWirePanel(WirePanel):
     Selected clock wire: what it receives (clock, transport), its MIDI channel, and a program: stepping it
     sends the program change.
     """
-    clockChanged = Signal()  # A program change was sent: what a cue can capture
 
     def __init__(self, app: FrangiliveApp, canvas: MidiClockWidget, parent: QWidget | None = None):
         super().__init__(app, canvas, parent)
@@ -76,22 +75,20 @@ class MidiWirePanel(WirePanel):
 
     def _set_flags(self, clock: bool | None = None, transport: bool | None = None) -> None:
         target = self._target()
-        if target is not None:
-            self._app.set_midi_clock_flags(target.instrument.name, clock=clock, transport=transport)
-        self._canvas.refresh()
+        if target is None or not self._app.set_midi_clock_flags(target.instrument.name, clock=clock,
+                                                                  transport=transport):
+            self._canvas.refresh()  # Puts the buttons back
 
     def _set_channel(self, channel: int) -> None:
         target = self._target()
-        if target is not None:
-            self._app.set_midi_channel(target.instrument.name, channel)
-        self._canvas.refresh()
+        if target is None or not self._app.set_midi_channel(target.instrument.name, channel):
+            self._canvas.refresh()
 
     def _send_program(self) -> None:
         target = self._target()
-        if target is not None and self._app.send_midi_program_change(
+        if target is None or not self._app.send_midi_program_change(
                 target.instrument.name, self.program_stepper.value()):
-            self.clockChanged.emit()
-        self._canvas.refresh()
+            self._canvas.refresh()
 
     def _delete(self) -> None:
         wire = self._canvas.selected_connection()
@@ -103,10 +100,8 @@ class MidiWirePanel(WirePanel):
 
 class MidiContextWidget(PatcherContextWidget):
     """MIDI context: [ wire panel | clock canvas ]."""
-    clockChanged = Signal()  # A program change was sent: what a cue can capture
 
     def __init__(self, app: FrangiliveApp, config: PatcherWidgetConfig | None = None, parent: QWidget | None = None):
         canvas = MidiClockWidget(app=app, config=config)
         panel = MidiWirePanel(app, canvas)
         super().__init__(canvas, panel, parent)
-        panel.clockChanged.connect(self.clockChanged)

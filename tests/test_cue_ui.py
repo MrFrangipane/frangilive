@@ -48,7 +48,7 @@ class TestCueUI(_Base):
     def setUp(self):
         super().setUp()
         self.audio_context = AudioContextWidget(app=self.app)
-        self.cue_widget = CueWidget(app=self.app, audio_context=self.audio_context)
+        self.cue_widget = CueWidget(app=self.app)
         self.cue_widget.resize(300, 600)
 
     def rows(self):
@@ -128,7 +128,7 @@ class TestCueUI(_Base):
         self.cue_widget.empty_patch()
         self.cue_widget.create_new_cue()  # Live: cue 2, empty patch
         standby = []
-        self.cue_widget.standbyChanged.connect(standby.append)
+        self.app.cues_changed.subscribe(lambda: standby.append(self.app.cues.standby_index))
 
         self.cue_widget._cue_list_widget.setCurrentRow(0)
         self.assertEqual(self.app.cues.standby_index, 0)
@@ -202,7 +202,7 @@ class TestCueUI(_Base):
         self.cue_widget.refresh_cues()
         self.cue_widget.long_press_animation.setDuration(50)
         live = []
-        self.cue_widget.cueChanged.connect(live.append)
+        self.app.live_changed.subscribe(lambda: live.append(self.app.cues.live_index))
         viewport = self.cue_widget._cue_list_widget.viewport()
 
         QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(2))
@@ -236,8 +236,7 @@ class TestCueUI(_Base):
     def test_save_captures_selected_keys_into_live_cue(self):
         self.cue_widget.create_new_cue([PATCH_KEY])
         cue = self.app.cues.live_cue
-        self.connect_digitakt()
-        self.audio_context.connectionChanged.emit()
+        self.connect_digitakt()  # The sidebar follows the app's patch_changed
         self.assertTrue(self.rows()[0].data(MODIFIED_ROLE))
         self.assertIn("(live, modified)", self.rows()[0].text())
         self.app.set_midi_bpm(90)
@@ -368,7 +367,7 @@ class TestCueEditorUI(_Base):
         self.editor = CueEditorWidget(app=self.app)
         self.editor.resize(700, 500)
         self.changes = []
-        self.editor.actionsChanged.connect(lambda: self.changes.append(True))
+        self.app.cues_changed.subscribe(lambda: self.changes.append(True))
 
     def test_follows_standby(self):
         self.assertEqual(self.editor.cue.name, "Verse")

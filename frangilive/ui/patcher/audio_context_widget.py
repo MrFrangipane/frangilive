@@ -79,15 +79,13 @@ class AudioWirePanel(WirePanel):
             success = False
         if success:
             self._canvas.select((connection.source_instrument.name, source, connection.target_instrument.name, target))
-            self.connectionChanged.emit()
         else:
             self._canvas.refresh()  # Puts the combos back
 
     def _set_level(self, value: int) -> None:
-        if (self._canvas.selected_connection() is not None
-                and self._app.set_connection_level(*self._canvas.selected_key, value / 10.0)):
-            self.connectionChanged.emit()
-        self._canvas.refresh()
+        if (self._canvas.selected_connection() is None
+                or not self._app.set_connection_level(*self._canvas.selected_key, value / 10.0)):
+            self._canvas.refresh()  # Puts the slider back
 
     def _delete(self) -> None:
         connection = self._canvas.selected_connection()

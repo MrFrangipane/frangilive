@@ -24,11 +24,11 @@ from frangilive.app import FrangiliveApp
 from frangilive.cues.domain.cue import CueColor
 from frangilive.cues.domain.cue_action import StateKey
 from frangilive.ui import icons
+from frangilive.ui.app_events import subscribe
 from frangilive.ui.cues.badges import BadgeColumns, paint_badges
 from frangilive.ui.cues.colors import cue_color
 from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_icon, key_label
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER
-from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
 from frangilive.ui.widgets import ConfirmButton
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
@@ -196,21 +196,11 @@ class CueWidget(QWidget):
     Show mode leaves GO, Previous and standby selection only.
     """
 
-    cueChanged = Signal(int)  # The live state changed (GO, recall, delete): index of the live cue, -1 if none
-    standbyChanged = Signal(int)  # Index of the standby cue, -1 if none
-    cuesEdited = Signal()  # Cues were created, deleted or saved
     editModeChanged = Signal(bool)
-    patchChanged = Signal()
 
-    def __init__(
-        self,
-        app: FrangiliveApp,
-        audio_context: AudioContextWidget | None = None,
-        parent: QWidget | None = None,
-    ):
+    def __init__(self, app: FrangiliveApp, parent: QWidget | None = None):
         super().__init__(parent)
         self._app = app
-        self._audio_context = audio_context
         self._edit_mode = True
         self._capture_mode: str | None = None  # "save" or "new" while the capture panel is open
         self._capture_buttons: list[tuple[StateKey, QPushButton]] = []
@@ -228,10 +218,9 @@ class CueWidget(QWidget):
 
         self._init_ui()
         self.refresh_cues()
-
-        if self._audio_context is not None:
-            self.patchChanged.connect(self._audio_context.refresh)
-            self._audio_context.connectionChanged.connect(self.refresh_cues)
+        # Rows, positions, and the modified marker (live state vs live cue: patch and MIDI)
+        subscribe(self, (app.cues_changed, app.live_changed, app.patch_changed, app.clock_changed),
+                  self.refresh_cues)
 
     # -------------------------------------------------------------------------
     # UI
@@ -464,14 +453,12 @@ class CueWidget(QWidget):
 
     def select_cue(self, index: int):
         """Moves standby. Fires nothing."""
-        if self._app.select_cue(index) is not None:
-            self.refresh_cues()
-            self.standbyChanged.emit(index)
+        self._app.select_cue(index)
 
     def go(self):
         """GO: fires the standby cue."""
         if self._app.go() is not None:
-            self._after_live_change()
+            self._scroll_to_positions()
 
     def go_to_cue(self, index: int):
         """Fires the given cue: makes it standby, then GO."""
@@ -481,21 +468,18 @@ class CueWidget(QWidget):
 
     def go_to_first_cue(self):
         if self._app.go_to_first_cue() is not None:
-            self._after_live_change()
+            self._scroll_to_positions()
 
     def go_to_previous_cue(self):
         if self._app.go_to_previous_cue() is not None:
-            self._after_live_change()
+            self._scroll_to_positions()
 
-    def _after_live_change(self):
-        self.refresh_cues()
-        cue_list = self._app.cues
-        for index in (cue_list.live_index, cue_list.standby_index):  # Standby last: it matters most for GO
+    def _scroll_to_positions(self):
+        """After this widget moved the live cue. The rows themselves follow the app's events."""
+        cues = self._app.cues
+        for index in (cues.live_index, cues.standby_index):  # Standby last: it matters most for GO
             if index is not None:
                 self._cue_list_widget.scrollToItem(self._cue_list_widget.item(index))
-        self.cueChanged.emit(cue_list.live_index if cue_list.live_index is not None else -1)
-        self.standbyChanged.emit(cue_list.standby_index if cue_list.standby_index is not None else -1)
-        self.patchChanged.emit()
 
     # -------------------------------------------------------------------------
     # Editing
@@ -580,7 +564,6 @@ class CueWidget(QWidget):
     def create_new_cue(self, keys: list[StateKey] | None = None):
         """New cue after the live one, capturing the live state (all of it by default). It becomes live."""
         self._app.create_cue(keys)
-        self._after_cues_edited()
 
     def save_live_cue(self, keys: list[StateKey] | None = None):
         """Captures the live state into the live cue (the keys it already sets by default)."""
@@ -588,31 +571,13 @@ class CueWidget(QWidget):
             self.create_new_cue(keys)
             return
         self._app.save_live_cue(keys)
-        self._after_cues_edited()
 
     def delete_cue(self):
         """Deletes the standby cue (the live one at the end of the list); deleting the live cue recalls the next."""
-        cue_list = self._app.cues
-        live_before = cue_list.live_cue
-        if self._app.delete_cue() is None:
-            return
-        self._after_cues_edited()
-        if cue_list.live_cue is not live_before:
-            self._after_live_change()
-            if self._audio_context is not None and cue_list.live_cue is None:
-                self._audio_context.connectionChanged.emit()
-
-    def _after_cues_edited(self):
-        self.refresh_cues()
-        self.cuesEdited.emit()
-        cue_list = self._app.cues
-        self.standbyChanged.emit(cue_list.standby_index if cue_list.standby_index is not None else -1)
+        live_before = self._app.cues.live_cue
+        if self._app.delete_cue() is not None and self._app.cues.live_cue is not live_before:
+            self._scroll_to_positions()
 
     def empty_patch(self):
         """Clears all live connections from the patcher and audio router."""
         self._app.empty_patch()
-        self.patchChanged.emit()
-        if self._audio_context is not None:
-            self._audio_context.connectionChanged.emit()
-        else:
-            self.refresh_cues()

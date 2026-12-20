@@ -123,7 +123,7 @@ class TestPatcherUI(unittest.TestCase):
                target.name, target.get_default_input().name)
         self.app.connect(*key)
         context = AudioContextWidget(app=self.app)
-        cues = CueWidget(app=self.app, audio_context=context)
+        cues = CueWidget(app=self.app)
         cues.create_new_cue()
         self.app.set_connection_level(*key, -8.0)
         cues.create_new_cue()

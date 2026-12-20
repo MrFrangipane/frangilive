@@ -8,6 +8,7 @@ from pyside6helpers import icons as library_icons
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.midi_port import MidiPort
+from frangilive.events import Event
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -55,6 +56,9 @@ class MidiClockWidget(PatcherWidget):
     # Patcher hooks
     # -------------------------------------------------------------------------
 
+    def _refresh_event(self, app: FrangiliveApp) -> Event:
+        return app.clock_changed  # Clock targets, and the tempo and transport drawn on the clock node
+
     def _patcher_view(self, app: FrangiliveApp):
         return _ClockWires(app)
 
@@ -97,13 +101,11 @@ class MidiClockWidget(PatcherWidget):
     def _connect_devices(self, source: AudioInstrument, source_port: str, target: AudioInstrument, target_port: str):
         if self._app.connect_midi_clock(target.name, target_port):
             self._selected_key = (CLOCK_NODE.name, CLOCK_PORT.name, target.name, target_port)
-            self.connectionChanged.emit()
-        self.refresh()
+        self.refresh()  # Selects the new wire, or ends a failed drag
 
     def disconnect_connection(self, connection: ClockWire):
-        if self._app.disconnect_midi_clock(connection.target_instrument.name):
-            self.connectionChanged.emit()
-        self.refresh()
+        if not self._app.disconnect_midi_clock(connection.target_instrument.name):
+            self.refresh()
 
     def _draw_device_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):
         super()._draw_device_nodes(painter, node_rects)

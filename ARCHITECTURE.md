@@ -61,6 +61,21 @@ Inside a context, packages follow the same layering (not every context has every
 
 `FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`connections`, a tuple; `cues`, a `CueListView` with positions and cues but no mutators; `live_state()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). The UI imports no `application` or `infrastructure` module. The app also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
 
+### Change events
+
+The app announces changes with four `frangilive.events.Event`s: plain-Python observers, no Qt, no payload. Each is emitted once a command has succeeded, never on a refused one (an existing connection, an invalid channel, GO at the end of the list):
+
+| Event | Emitted by |
+|---|---|
+| `patch_changed` | `connect`, `disconnect`, `set_connection_ports`, `set_connection_level`, `empty_patch`, `clear_connections` |
+| `clock_changed` | MIDI clock setup changes, `set_midi_bpm`, transport start/stop, program changes |
+| `cues_changed` | Cue and action edits, `create_cue`, `save_live_cue`, `delete_cue`, `select_cue` (standby) |
+| `live_changed` | `create_cue` (the new cue is live) |
+
+A fire or a recall (`go`, `jump_to_cue`, previous, first, `recall_live_cue`, `load_cues`, deleting the live cue) emits all four. Subscribers run synchronously; one that raises is logged and the others still run (tests turn that log into a failure, see `tests/conftest.py`).
+
+Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. The patcher canvas follows `patch_changed`, the MIDI canvas and the transport bar `clock_changed`, the cue sidebar all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
+
 Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory cue repository, unless a test passes its own (for example a `JsonCueRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
 
 ## Native processes

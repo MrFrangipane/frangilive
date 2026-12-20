@@ -8,7 +8,9 @@ from PySide6.QtWidgets import QMenu, QWidget
 
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.events import Event
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.ui.app_events import subscribe
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, stroked_path, trimmed_curved_path_between_shapes
 from frangilive.ui.patcher.painter import PatcherPainterMixin
@@ -22,7 +24,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     and visual connection arrows.
 
     Tapping a wire selects it: the wire panel beside the canvas (see AudioContextWidget) follows
-    `wireChanged` and edits `selected_connection()`. Call refresh() after the patch changed elsewhere.
+    `wireChanged` and edits `selected_connection()`. Refreshes itself when the app's patch changes.
 
     Subclasses (e.g. the MIDI clock view) override the port hooks (`_outputs`, `_inputs`, ...),
     `_patcher_view` and the connect/disconnect methods.
@@ -31,7 +33,6 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     # Offer "Select Default Output/Input" in the device menu
     port_defaults_menu = True
 
-    connectionChanged = Signal()  # The canvas connected or disconnected something
     wireChanged = Signal()  # The selected wire, or the patch, may have changed: the wire panel follows
 
     def __init__(
@@ -80,6 +81,12 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         # Icon cache
         self._icons: dict[str, QSvgRenderer | QImage] = {}
         self._load_icons()
+
+        subscribe(self, self._refresh_event(app), self.refresh)
+
+    def _refresh_event(self, app: FrangiliveApp) -> Event:
+        """The app event after which the drawn connections may have changed."""
+        return app.patch_changed
 
     def _patcher_view(self, app: FrangiliveApp):
         """Object whose `connections` are drawn, and that answers `would_create_cycle_between`: the app itself."""
@@ -616,9 +623,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         success = self._app.connect(source.name, source_port, target.name, target_port)
         if success:
             self._selected_key = (source.name, source_port, target.name, target_port)
-            self.connectionChanged.emit()
-
-        self.refresh()
+        self.refresh()  # The app refreshed the canvas before the new wire was selected; a failure ends a drag
 
     def disconnect_connection(self, connection: AudioConnection):
         success = self._app.disconnect(
@@ -627,9 +632,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             connection.target_instrument.name,
             connection.target_port.name,
         )
-        if success:
-            self.connectionChanged.emit()
-        self.refresh()
+        if not success:
+            self.refresh()
 
     def _disconnect_device_connections(self, device: AudioInstrument):
         to_disconnect = [

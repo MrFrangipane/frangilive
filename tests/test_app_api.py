@@ -16,7 +16,7 @@ class TestFacade(unittest.TestCase):
 
     def test_use_cases_and_mutable_domain_are_private(self):
         public = {name for name in vars(self.app) if not name.startswith("_")}
-        self.assertEqual(public, set())
+        self.assertEqual(public, {"patch_changed", "clock_changed", "cues_changed", "live_changed"})
         for name in ("patcher", "cue_list", "manage_cues", "manage_connections", "manage_midi_clock",
                      "manage_engine", "midi_clock_gateway", "cue_repo", "device_repo"):
             self.assertFalse(hasattr(self.app, name), name)
