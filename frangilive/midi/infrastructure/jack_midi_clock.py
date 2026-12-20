@@ -1,18 +1,23 @@
 import logging
 import re
 import subprocess
-import threading
-from pathlib import Path
 
 try:
     import jack
 except ImportError:
     jack = None
 
+from frangilive.jack.native_binaries import native_binary
+from frangilive.jack.native_line_process import NativeLineProcess
+from frangilive.jack.port_wiring_worker import PortWiringWorker
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
 
 _logger = logging.getLogger(__name__)
 _CLIENT_NAME = "midi-clock"
+_CONTROL_CLIENT_NAME = "Frangilive MIDI"
+MAX_CLOCK_OUTPUTS = 64  # native/midi_clock.c MAX_OUTPUTS
+# a2jmidid: export hardware ports (--ehw), then start the bridge
+_A2J_COMMANDS = (["--ehw"], ["--start"])
 
 
 def pattern_to_regex(pattern: str) -> str:
@@ -25,7 +30,7 @@ class JackMidiClock(MidiClockGateway):
     Drives the native `midi-clock` JACK client (one MIDI output per pattern) and connects each output
     to the device JACK MIDI input whose name matches its pattern. USB MIDI devices are ALSA sequencer
     clients: the a2jmidid bridge exposes them to JACK (e.g. "a2j:Elektron Digitone [32] (playback):
-    Elektron Digitone MIDI 1"). A worker thread reconnects every second so that devices plugged in
+    Elektron Digitone MIDI 1"). A wiring worker reconnects in the background so that devices plugged in
     later get connected.
     """
 
@@ -33,77 +38,54 @@ class JackMidiClock(MidiClockGateway):
         self._patterns: list[str] = []
         self._bpm = 120.0
         self._outputs: dict[str, tuple[bool, bool]] = {}
-        self._process = None
+        self._process: NativeLineProcess | None = None
         self._client = None
-        self._command_lock = threading.Lock()
-        self._wire_lock = threading.Lock()
-        self._missing: set[str] = set()
         self._ambiguous: dict[str, list[str]] = {}
-        self._stop = threading.Event()
-        self._thread = None
+        self._wiring = PortWiringWorker(
+            self._connect_outputs, _logger,
+            missing_message="MIDI clock: no JACK MIDI input matches '%s' yet; retrying",
+        )
 
     def configure_outputs(self, patterns: list[str]) -> None:
         if self._process is not None:
             raise RuntimeError("Cannot reconfigure a running MIDI clock")
-        if len(patterns) > 64:
-            raise ValueError("MIDI clock supports at most 64 outputs")
+        if len(patterns) > MAX_CLOCK_OUTPUTS:
+            raise ValueError(f"MIDI clock supports at most {MAX_CLOCK_OUTPUTS} outputs")
         self._patterns = list(patterns)
 
     def start(self) -> None:
         if jack is None:
             raise ImportError("jack-client package is required for JackMidiClock")
-        for args in (["--ehw"], ["--start"]):
+        for args in _A2J_COMMANDS:
             try:
                 subprocess.check_output(["a2j_control", *args], stderr=subprocess.STDOUT)
             except Exception as e:
                 _logger.warning("a2j_control %s failed (is a2jmidid installed?): %s", " ".join(args), e)
-        self._client = jack.Client("Frangilive MIDI")
+        self._client = jack.Client(_CONTROL_CLIENT_NAME)
         self._client.activate()
         try:
-            binary = Path(__file__).resolve().parents[3] / "native" / "midi-clock"
-            self._process = subprocess.Popen(
-                [str(binary), "--outputs", str(max(1, len(self._patterns))), "--name", _CLIENT_NAME],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+            self._process = NativeLineProcess.spawn(
+                _CLIENT_NAME, native_binary("midi-clock"),
+                # The clock needs at least one output
+                ["--outputs", str(max(1, len(self._patterns))), "--name", _CLIENT_NAME],
+                handshake=f"BPM {self._bpm}",
             )
-            # The first response confirms that the process registered its JACK ports.
-            self._command(f"BPM {self._bpm}")
             self._send_outputs()
-            self._wire()
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._loop, daemon=True)
-            self._thread.start()
+            self._wiring.start()
         except Exception:
             self.stop()
             raise
         _logger.info("MIDI clock started")
 
     def stop(self) -> None:
-        self._stop.set()
-        if self._thread:
-            self._thread.join()
-            self._thread = None
+        self._wiring.stop()
         if self._process:
-            self._process.stdin.close()
-            try:
-                self._process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                self._process.kill()
-                self._process.wait()
-            self._process.stdout.close()
+            self._process.shutdown()
             self._process = None
         if self._client:
             self._client.close()
             self._client = None
-        self._missing.clear()
         self._ambiguous.clear()
-
-    def _command(self, line: str) -> None:
-        with self._command_lock:
-            self._process.stdin.write(line + "\n")
-            self._process.stdin.flush()
-            response = self._process.stdout.readline().strip()
-        if response != "OK":
-            raise RuntimeError(f"MIDI clock command '{line}' failed: {response or 'process exited'}")
 
     def _indices(self, pattern: str) -> list[int]:
         return [i for i, p in enumerate(self._patterns) if p == pattern]
@@ -111,7 +93,7 @@ class JackMidiClock(MidiClockGateway):
     def set_bpm(self, bpm: float) -> None:
         self._bpm = bpm
         if self._process:
-            self._command(f"BPM {bpm}")
+            self._process.send(f"BPM {bpm}")
 
     def set_outputs(self, outputs: dict[str, tuple[bool, bool]]) -> None:
         unknown = set(outputs) - set(self._patterns)
@@ -124,15 +106,15 @@ class JackMidiClock(MidiClockGateway):
     def _send_outputs(self) -> None:
         for index, pattern in enumerate(self._patterns):
             clock, transport = self._outputs.get(pattern, (False, False))
-            self._command(f"OUTPUT {index} {int(clock)} {int(transport)}")
+            self._process.send(f"OUTPUT {index} {int(clock)} {int(transport)}")
 
     def start_transport(self) -> None:
         if self._process:
-            self._command("START")
+            self._process.send("START")
 
     def stop_transport(self) -> None:
         if self._process:
-            self._command("STOP")
+            self._process.send("STOP")
 
     def program_change(self, pattern: str, channel: int, program: int) -> None:
         indices = self._indices(pattern)
@@ -140,11 +122,7 @@ class JackMidiClock(MidiClockGateway):
             raise ValueError(f"Unknown MIDI clock output: {pattern}")
         if self._process:
             for index in indices:
-                self._command(f"PROGRAM {index} {channel} {program}")
-
-    def _loop(self):
-        while not self._stop.wait(1):
-            self._wire()
+                self._process.send(f"PROGRAM {index} {channel} {program}")
 
     def _find_port(self, pattern: str) -> str | None:
         try:
@@ -161,23 +139,21 @@ class JackMidiClock(MidiClockGateway):
             self._ambiguous.pop(pattern, None)
         return names[0] if names else None
 
-    def _wire(self):
-        with self._wire_lock:
-            if self._client is None:
-                return
-            missing = set()
-            for index, pattern in enumerate(self._patterns):
-                source = f"{_CLIENT_NAME}:out_{index}"
-                target = self._find_port(pattern)
-                try:
-                    if target is None:
-                        raise LookupError
-                    port = self._client.get_port_by_name(source)
-                    if target not in {p.name for p in self._client.get_all_connections(port)}:
-                        self._client.connect(source, target)
-                        _logger.info("MIDI clock connected: %s -> %s", source, target)
-                except (LookupError, jack.JackError):
-                    missing.add(pattern)
-            for pattern in sorted(missing - self._missing):
-                _logger.warning("MIDI clock: no JACK MIDI input matches '%s' yet; retrying", pattern)
-            self._missing = missing
+    def _connect_outputs(self) -> set[str]:
+        """Returns the patterns with no connected input."""
+        if self._client is None:
+            return set()
+        missing = set()
+        for index, pattern in enumerate(self._patterns):
+            source = f"{_CLIENT_NAME}:out_{index}"
+            target = self._find_port(pattern)
+            try:
+                if target is None:
+                    raise LookupError
+                port = self._client.get_port_by_name(source)
+                if target not in {p.name for p in self._client.get_all_connections(port)}:
+                    self._client.connect(source, target)
+                    _logger.info("MIDI clock connected: %s -> %s", source, target)
+            except (LookupError, jack.JackError):
+                missing.add(pattern)
+        return missing

@@ -5,9 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
+from frangilive.audio.infrastructure.jack_matrix_router import JackMatrixRouter
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
+from frangilive.jack.native_line_process import NativeLineProcess
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.patcher.domain.patcher import Patcher
@@ -15,7 +17,7 @@ from frangilive.patcher.domain.patcher import Patcher
 
 class MatrixRoutingTest(unittest.TestCase):
     def setUp(self):
-        self.system = JackAudioSystem()
+        self.system = JackMatrixRouter()
         self.system.configure_ports(DeviceLibrary("test", [AudioInstrument(
             "device", inputs=[AudioPort("input", "sink:1", "sink:2")],
             outputs=[AudioPort("output", "source:1", "source:2")],
@@ -28,7 +30,7 @@ class MatrixRoutingTest(unittest.TestCase):
         patcher = Patcher(DeviceLibrary("test", [source, target]))
         use_case = ManageConnectionsUseCase(self.system, patcher)
         connection = AudioConnection(source, source.outputs[0], target, target.inputs[0], level_db=-6.0)
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         use_case.apply_connections([connection])
         gain = 10 ** (-6.0 / 20)
         self.assertEqual(self.process.stdin.getvalue(), f"MATRIX 0,0,{gain} 1,1,{gain}\n")
@@ -41,7 +43,7 @@ class MatrixRoutingTest(unittest.TestCase):
         target = AudioInstrument("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
         patcher = Patcher(DeviceLibrary("test", [source, target]))
         use_case = ManageConnectionsUseCase(self.system, patcher)
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.assertTrue(use_case.connect("source", "out", "target", "in"))
         self.assertTrue(use_case.set_level("source", "out", "target", "in", 6.0))
         gain = 10 ** (6.0 / 20)
@@ -65,7 +67,7 @@ class MatrixRoutingTest(unittest.TestCase):
         patcher = Patcher(DeviceLibrary("test", [source, target]))
         use_case = ManageConnectionsUseCase(self.system, patcher)
         use_case.connect("source", "out", "target", "in")
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.process.stdout = io.StringIO("ERR invalid command\n")
         with self.assertRaises(RuntimeError):
             use_case.set_level("source", "out", "target", "in", -6.0)
@@ -75,7 +77,7 @@ class MatrixRoutingTest(unittest.TestCase):
     def test_routes_are_queued_until_matrix_runs(self):
         self.system.set_connections([("source:1", "sink:1"), ("source:1", "sink:1")])
         self.assertEqual(self.system._levels, {("source:1", "sink:1"): 0.0})
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.assertEqual(self.process.stdin.getvalue(), "")
         self.system.set_connections([("source:2", "sink:2")])
         self.assertEqual(self.process.stdin.getvalue(), "MATRIX 1,1\n")
@@ -86,7 +88,7 @@ class MatrixRoutingTest(unittest.TestCase):
         patcher = Patcher(DeviceLibrary("test", [source, target]))
         use_case = ManageConnectionsUseCase(self.system, patcher)
         connection = AudioConnection(source, source.outputs[0], target, target.inputs[0])
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         use_case.apply_connections([connection])
         self.assertEqual(self.process.stdin.getvalue(), "MATRIX 0,0 1,1\n")
         self.process.stdin.seek(0)
@@ -103,7 +105,7 @@ class MatrixRoutingTest(unittest.TestCase):
         first = AudioConnection(source, source.outputs[0], target, target.inputs[0])
         second = AudioConnection(source, source.outputs[1], target, target.inputs[0])
         use_case.apply_connections([first])
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.process.stdout = io.StringIO("ERR invalid command\nOK\n")
         with self.assertRaises(RuntimeError):
             use_case.apply_connections([second])
@@ -113,7 +115,7 @@ class MatrixRoutingTest(unittest.TestCase):
         self.assertEqual(patcher.connections, [second])
 
     def test_clear_only_disables_matrix_routes(self):
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.system.set_connections([("source:1", "sink:1"), ("source:2", "sink:1")])
         self.system.remove_all_connections()
         self.assertEqual(self.process.stdin.getvalue(), "MATRIX 0,0 1,0\nMATRIX\n")
@@ -122,7 +124,7 @@ class MatrixRoutingTest(unittest.TestCase):
     def test_bulk_update_failure_leaves_state_unchanged(self):
         route = ("source:1", "sink:1")
         self.system.set_connections([route, route])
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.process.stdout = io.StringIO("ERR invalid command\n")
         with self.assertRaises(RuntimeError):
             self.system.set_connections([("source:2", "sink:2")])
@@ -130,7 +132,7 @@ class MatrixRoutingTest(unittest.TestCase):
 
     def test_failure_does_not_change_route_state(self):
         self.process.stdout = io.StringIO("ERR invalid command\n")
-        self.system._matrix = self.process
+        self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         with self.assertRaises(RuntimeError):
             self.system.set_connections([("source:1", "sink:1")])
         self.assertFalse(self.system._levels)
@@ -138,9 +140,9 @@ class MatrixRoutingTest(unittest.TestCase):
     def test_device_wiring_is_independent_of_routes(self):
         client = Mock()
         client.get_all_connections.return_value = []
-        self.system._jack_client = client
-        with patch("frangilive.audio.infrastructure.jack_audio_system.jack", SimpleNamespace(JackError=Exception)):
-            self.system._wire_ports()
+        self.system._client = client
+        with patch("frangilive.audio.infrastructure.jack_matrix_router.jack", SimpleNamespace(JackError=Exception)):
+            self.system._wiring.wire()
         self.assertEqual(client.connect.call_count, 4)
         client.connect.assert_any_call("source:1", "jack-matrix:in_0")
         client.connect.assert_any_call("jack-matrix:out_1", "sink:2")
@@ -164,50 +166,70 @@ class MatrixRoutingTest(unittest.TestCase):
             connections.add((source, target))
 
         client.connect.side_effect = connect
-        self.system._jack_client = client
-        with patch("frangilive.audio.infrastructure.jack_audio_system.jack", SimpleNamespace(JackError=JackError)):
-            with self.assertLogs("frangilive.audio.infrastructure.jack_audio_system", level="WARNING") as logs:
-                self.system._wire_ports()
+        self.system._client = client
+        with patch("frangilive.audio.infrastructure.jack_matrix_router.jack", SimpleNamespace(JackError=JackError)):
+            with self.assertLogs("frangilive.audio.infrastructure.jack_matrix_router", level="WARNING") as logs:
+                self.system._wiring.wire()
             self.assertIn("source:2", " ".join(logs.output))
             self.assertIn("sink:2", " ".join(logs.output))
             self.assertEqual(len(connections), 2)
             unavailable.clear()
-            self.system._wire_ports()
+            self.system._wiring.wire()
             self.assertEqual(len(connections), 4)
             connections.remove(("source:1", "jack-matrix:in_0"))
-            self.system._wire_ports()
+            self.system._wiring.wire()
             self.assertEqual(len(connections), 4)
 
     def test_wiring_reports_connection_not_observed_after_connect(self):
         client = Mock()
         client.get_all_connections.return_value = []
-        self.system._jack_client = client
-        with (patch("frangilive.audio.infrastructure.jack_audio_system.jack", SimpleNamespace(JackError=Exception)),
-              self.assertLogs("frangilive.audio.infrastructure.jack_audio_system", level="WARNING") as logs):
-            self.system._wire_ports()
+        self.system._client = client
+        with (patch("frangilive.audio.infrastructure.jack_matrix_router.jack", SimpleNamespace(JackError=Exception)),
+              self.assertLogs("frangilive.audio.infrastructure.jack_matrix_router", level="WARNING") as logs):
+            self.system._wiring.wire()
         self.assertIn("source:1", " ".join(logs.output))
         self.assertIn("sink:1", " ".join(logs.output))
 
+    def _audio_system(self):
+        server, overwitch = Mock(), Mock()
+        audio_system = JackAudioSystem(server=server, overwitch=overwitch, router=self.system)
+        return audio_system, server, overwitch
+
     def test_start_replays_queued_routes_and_stop_closes_process(self):
-        self.system.set_connections([("source:2", "sink:1")])
+        audio_system, server, overwitch = self._audio_system()
+        audio_system.set_connections([("source:2", "sink:1")])
         client = Mock()
         client.get_all_connections.return_value = []
         self.process.wait = Mock()
         self.process.poll = Mock(return_value=None)
         fake_jack = SimpleNamespace(Client=Mock(return_value=client), JackError=Exception)
-        with patch("frangilive.audio.infrastructure.jack_audio_system.jack", fake_jack), \
-             patch("frangilive.audio.infrastructure.jack_audio_system.subprocess.Popen", return_value=self.process), \
-             patch("frangilive.audio.infrastructure.jack_audio_system.subprocess.check_output"), \
-             patch("frangilive.audio.infrastructure.jack_audio_system.time.sleep"), \
-             patch.object(self.system, "_detect_hardware_name", return_value="hw:1"), \
-             patch.object(self.system, "_run_jack_control"):
-            self.system.start()
-            self.assertTrue(self.system.is_running())
+        with patch("frangilive.audio.infrastructure.jack_matrix_router.jack", fake_jack), \
+             patch("frangilive.jack.native_line_process.subprocess.Popen", return_value=self.process) as popen:
+            audio_system.start(interface_name="Fireface", buffer_size=64, driver="alsa", connection_type="PCI")
+            self.assertTrue(audio_system.is_running())
             self.assertEqual(self.process.stdin.getvalue(), "SET 0 0 0\nMATRIX 1,0\n")
-            self.system.stop()
+            audio_system.stop()
+        server.start.assert_called_once_with("Fireface", 64, "alsa", "PCI")
+        overwitch.restart.assert_called_once()
+        self.assertEqual(popen.call_args.args[0][1:],
+                         ["--inputs", "2", "--outputs", "2", "--name", "jack-matrix"])
         client.close.assert_called_once()
         self.process.wait.assert_called_once()
-        self.assertFalse(self.system.is_running())
+        server.stop.assert_called_once()
+        self.assertFalse(audio_system.is_running())
+
+    def test_failed_matrix_start_stops_the_server(self):
+        audio_system, server, _ = self._audio_system()
+        client = Mock()
+        self.process.stdout = io.StringIO("")  # The process exits before the handshake
+        self.process.wait = Mock()
+        fake_jack = SimpleNamespace(Client=Mock(return_value=client), JackError=Exception)
+        with patch("frangilive.audio.infrastructure.jack_matrix_router.jack", fake_jack), \
+             patch("frangilive.jack.native_line_process.subprocess.Popen", return_value=self.process),              self.assertRaises(RuntimeError):
+            audio_system.start()
+        client.close.assert_called_once()
+        server.stop.assert_called_once()
+        self.assertFalse(audio_system.is_running())
 
 
 if __name__ == "__main__":
