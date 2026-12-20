@@ -42,8 +42,8 @@ class MidiWirePanel(WirePanel):
         self.channel_stepper = Stepper("Ch {}", 1, 16)
         self.channel_stepper.valueChanged.connect(self._set_channel)
         layout.addWidget(self.channel_stepper)
-        self.program_stepper = Stepper("PC {}", 0, 127)
-        self.program_stepper.valueChanged.connect(self._send_program)  # Each step sends it
+        self.program_stepper = Stepper("PC {}", 0, 127, dial_tracking=False)
+        self.program_stepper.valueChanged.connect(self._send_program)  # Each -/+ step sends it, the dial on release
         layout.addWidget(self.program_stepper)
         layout.addStretch(1)
 

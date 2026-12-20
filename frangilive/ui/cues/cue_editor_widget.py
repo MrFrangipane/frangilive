@@ -82,7 +82,7 @@ class _ActionRow(QWidget):
                 self._add_stepper(layout, "bpm", "{} BPM", int(MIN_BPM), int(MAX_BPM), round(bpm))
             case SendMidiProgramChange(channel=channel, program=program):
                 self._add_stepper(layout, "channel", "Ch {}", 1, 16, channel)
-                self._add_stepper(layout, "program", "PC {}", 0, 127, program)
+                self._add_stepper(layout, "program", "PC {}", 0, 127, program, dial_tracking=False)
 
         self.remove_button = QPushButton()
         self.remove_button.setToolTip("Remove action")
@@ -92,8 +92,9 @@ class _ActionRow(QWidget):
         self.remove_button.clicked.connect(self.removeRequested.emit)
         layout.addWidget(self.remove_button)
 
-    def _add_stepper(self, layout, name: str, text: str, minimum: int, maximum: int, value: int):
-        stepper = Stepper(text, minimum, maximum)
+    def _add_stepper(self, layout, name: str, text: str, minimum: int, maximum: int, value: int,
+                     dial_tracking: bool = True):
+        stepper = Stepper(text, minimum, maximum, dial_tracking=dial_tracking)
         stepper.setFixedWidth(170)
         stepper.setValue(value)
         stepper.valueChanged.connect(lambda v, n=name: self._on_stepper(n, v))

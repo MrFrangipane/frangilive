@@ -277,6 +277,20 @@ class TestMidiClockUI(_Base):
         self.panel.program_stepper.minus_button.click()
         self.assertEqual(self.clock.program_changes[-1], ("Fireface*Port 2", 2, 1))
 
+        # Turning the PC dial only shows the value: the program change is sent on release
+        self.panel.program_stepper.show_dial()
+        dial_popup = self.panel.program_stepper.dial_popup
+        sent = len(self.clock.program_changes)
+        dial_popup.dial.setSliderDown(True)
+        for position in (10, 20, 30):
+            dial_popup.dial.setSliderPosition(position)
+        self.assertEqual(dial_popup.value_label.text(), "PC 30")
+        self.assertEqual(len(self.clock.program_changes), sent)
+        dial_popup.dial.setSliderDown(False)
+        self.assertEqual(self.clock.program_changes[sent:], [("Fireface*Port 2", 2, 30)])
+        self.assertEqual(self.panel.program_stepper.value(), 30)
+        dial_popup.close()
+
         # Dragging to a device that already receives the clock, or between devices, does nothing
         widget._handle_press(source)
         widget._handle_move(target)

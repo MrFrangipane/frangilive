@@ -6,10 +6,14 @@ _DIAL_SIZE = 200
 
 
 class DialPopup(QFrame):
-    """Big integer dial below its anchor, with the value above it. Tapping outside closes it."""
+    """
+    Big integer dial below its anchor, with the value above it. Tapping outside closes it.
+    With `tracking` off, valueChanged is emitted only when the dial is released (the label still follows the drag).
+    """
     valueChanged = Signal(int)
 
-    def __init__(self, text: str, minimum: int, maximum: int, parent: QWidget | None = None):
+    def __init__(self, text: str, minimum: int, maximum: int, parent: QWidget | None = None,
+                 tracking: bool = True):
         super().__init__(parent, Qt.WindowType.Popup)
         self._text = text
         set_style_property(self, "role", "popup")
@@ -23,16 +27,21 @@ class DialPopup(QFrame):
         self.dial.setRange(minimum, maximum)
         self.dial.setNotchesVisible(True)
         self.dial.setFixedSize(_DIAL_SIZE, _DIAL_SIZE)
+        self.dial.setTracking(tracking)
+        self.dial.sliderMoved.connect(self._show_value)
         self.dial.valueChanged.connect(self._on_dial)
         layout.addWidget(self.dial)
 
     def set_value(self, value: int) -> None:
         with QSignalBlocker(self.dial):
             self.dial.setValue(value)
-        self.value_label.setText(self._text.format(self.dial.value()))
+        self._show_value(self.dial.value())
+
+    def _show_value(self, value: int) -> None:
+        self.value_label.setText(self._text.format(value))
 
     def _on_dial(self, value: int) -> None:
-        self.value_label.setText(self._text.format(value))
+        self._show_value(value)
         self.valueChanged.emit(value)
 
     def show_below(self, anchor: QWidget) -> None:

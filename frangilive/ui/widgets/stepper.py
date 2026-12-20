@@ -19,15 +19,17 @@ class _ValueLabel(QLabel):
 class Stepper(QWidget):
     """
     Touch-friendly integer input: [-] value [+] (hold a button to repeat). Tapping the value opens a big dial
-    when `dial` is on (default: ranges of more than DIAL_MIN_RANGE values). The dial emits valueChanged too.
+    when `dial` is on (default: ranges of more than DIAL_MIN_RANGE values). The dial emits valueChanged too:
+    while it turns, or only on release with `dial_tracking` off (for values that are costly to send, like a PC).
     """
     valueChanged = Signal(int)
 
     def __init__(self, text: str, minimum: int, maximum: int, parent: QWidget | None = None,
-                 dial: bool | None = None):
+                 dial: bool | None = None, dial_tracking: bool = True):
         super().__init__(parent)
         self._text, self._minimum, self._maximum, self._value = text, minimum, maximum, minimum
         self._dial_enabled = dial if dial is not None else maximum - minimum + 1 > DIAL_MIN_RANGE
+        self._dial_tracking = dial_tracking
         self._dial_popup: DialPopup | None = None  # Created on first tap: cue rows are rebuilt often
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -65,7 +67,7 @@ class Stepper(QWidget):
         if not self._dial_enabled or not self.isEnabled():
             return
         if self._dial_popup is None:
-            self._dial_popup = DialPopup(self._text, self._minimum, self._maximum, self)
+            self._dial_popup = DialPopup(self._text, self._minimum, self._maximum, self, self._dial_tracking)
             self._dial_popup.valueChanged.connect(self._set_from_user)
         self._dial_popup.set_value(self._value)
         self._dial_popup.show_below(self)
