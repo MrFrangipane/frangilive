@@ -22,7 +22,7 @@ def _elektron(name: str, tracks: list[AudioPort], icon_name: str) -> Device:
 
 
 def make_test_library() -> DeviceLibrary:
-    """A new library each call: tests mutate devices (default ports)."""
+    """A new library each call: some tests add devices to it."""
     return DeviceLibrary(name="Test", devices=[
         Device(
             "Microphone", outputs=[AudioPort("Out", "system:capture_1")], icon_name="microphone.svg"),

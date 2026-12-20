@@ -32,7 +32,7 @@ class MidiClockTargetSnapshot:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "instrument": self.device,
+            "device": self.device,
             "port": self.port,
             "clock": self.clock,
             "transport": self.transport,
@@ -43,7 +43,7 @@ class MidiClockTargetSnapshot:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MidiClockTargetSnapshot:
         return cls(
-            device=data["instrument"],
+            device=data["device"],
             port=data["port"],
             clock=bool(data.get("clock", True)),
             transport=bool(data.get("transport", True)),

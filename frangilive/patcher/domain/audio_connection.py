@@ -24,9 +24,9 @@ class AudioConnectionSnapshot:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "source_instrument": self.source_device,
+            "source_device": self.source_device,
             "source_port": self.source_port,
-            "target_instrument": self.target_device,
+            "target_device": self.target_device,
             "target_port": self.target_port,
             "level_db": self.level_db,
         }
@@ -34,9 +34,9 @@ class AudioConnectionSnapshot:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AudioConnectionSnapshot:
         return cls(
-            source_device=data["source_instrument"],
+            source_device=data["source_device"],
             source_port=data["source_port"],
-            target_device=data["target_instrument"],
+            target_device=data["target_device"],
             target_port=data["target_port"],
             level_db=data.get("level_db", 0.0),
         )

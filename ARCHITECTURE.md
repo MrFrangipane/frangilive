@@ -13,8 +13,8 @@ application: ManageConnections · ManageCues · ManageMidiClock · ManageAudioEn
   │                                  │
   ▼ mutates                          ▼ calls
 domain: LiveState, Patch,          interfaces: AudioRouterGateway, AudioEngineGateway,
-        CueList, MidiClock,                    MidiClockGateway, DeviceRepository, CueRepository
-        DeviceLibrary
+        Project, CueList,                      MidiClockGateway, DeviceRepository, ProjectRepository
+        MidiClock, DeviceLibrary
                                      ▲ implemented by
                                    infrastructure: Jack* | Mock* | Json*
                                      │
@@ -36,10 +36,11 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 | `live` | What plays now, as last sent to the outputs: the patch, the live tempo, the transport, the last program per device channel. Runtime only, never persisted. | `LiveState`, `ProgramSent` |
 | `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. `JackAudioSystem` composes `JackServer` (aplay detection, `jack_control`), `OverwitchService` (systemd user unit) and `JackMatrixRouter`. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
-| `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`, and turns the live state into actions (`live_actions()`). | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
+| `project` | What a show saves: the cue list, the MIDI clock setup and the default ports chosen per device, persisted together in `project.json`. | `Project`, `PortDefaults`, `ProjectRepository`, `JsonProjectRepository` |
+| `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture. Orchestrates `patcher` and `midi`, and turns the live state into actions (`live_actions()`). | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
 | `ui` | PySide6 widgets: Audio (patcher), MIDI (clock) and Cue (editor) contexts, the transport bar, the cue sidebar. | `MainWidget`, `PatcherWidget`, `CueWidget` |
 
-Dependencies point from `cues` to `patcher`, `midi`, `live` and `devices`, and from everything to `devices`. `live` holds a `Patch`, so its domain depends on `patcher`'s; the application layers of `patcher`, `midi` and `cues` depend on `live`. Nothing depends on `ui`.
+Dependencies point from `project` to `cues`, `midi` and `devices`, from `cues` to `patcher`, `midi`, `live` and `devices`, and from everything to `devices`. `live` holds a `Patch`, so its domain depends on `patcher`'s; the application layers of `patcher`, `midi` and `cues` depend on `live`. Nothing depends on `ui`.
 
 `frangilive/jack/` is not a context: it holds the infrastructure the JACK adapters share (`native_binary()`, `NativeLineProcess`, `PortWiringWorker`), used only by `JackMatrixRouter` and `JackMidiClock`.
 
@@ -56,14 +57,14 @@ Inside a context, packages follow the same layering (not every context has every
 
 `frangilive/bootstrap.py` is the composition root, the only module that picks infrastructure. `frangilive/ui/__main__.py` (`python -m frangilive.ui`, also the PyInstaller entry point) calls it, then builds the Qt window:
 
-1. `default_config()` returns a frozen `AppConfig`: the audio interface (`"Fireface"`, 128 frames, USB, ALSA driver), the cue file (`cues.json`, relative to the working directory), and the gateways from `select_adapters()`: `JackAudioSystem` + `JackMidiClock` on Linux, `MockAudioSystem` + `MockMidiClock` elsewhere. One audio system plays both the router and the engine.
-2. `build_app(config)` builds `FrangiliveApp` with `JsonDeviceRepository` (reads the generated `frangilive/resources/devices.json`) and `JsonCueRepository(config.cue_file)`, and registers a save at exit. It starts nothing and recalls no cue.
+1. `default_config()` returns a frozen `AppConfig`: the audio interface (`"Fireface"`, 128 frames, USB, ALSA driver), the project file (`project.json`, relative to the working directory), and the gateways from `select_adapters()`: `JackAudioSystem` + `JackMidiClock` on Linux, `MockAudioSystem` + `MockMidiClock` elsewhere. One audio system plays both the router and the engine.
+2. `build_app(config)` builds `FrangiliveApp` with `JsonDeviceRepository` (reads the generated `frangilive/resources/devices.json`) and `JsonProjectRepository(config.project_file)`, and registers a save at exit. It starts nothing and recalls no cue.
 3. `start_app(app, config)` runs the startup sequence: start the audio engine, clear the matrix, start the MIDI clock, then recall the live cue. This is the only recall at startup, because program changes sent before the outputs run are dropped.
-4. `__main__` creates the `QApplication`, loads the theme, shows `MainWidget` (fullscreen on Linux, 1024×600 window elsewhere), and also saves cues on quit.
+4. `__main__` creates the `QApplication`, loads the theme, shows `MainWidget` (fullscreen on Linux, 1024×600 window elsewhere), and also saves the project on quit.
 
 `FrangiliveApp` takes every collaborator as a required argument and imports no infrastructure.
 
-`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`patch`, the immutable live `Patch`; `cues`, a `CueListView` with positions and cues but no mutators; `live_actions()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). `connect` takes device and port names; `disconnect`, `set_connection_ports` and `set_connection_level` take a connection of the patch, found by its ports, so one read before a level change still designates it. The UI imports no `application` or `infrastructure` module. The app also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
+`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`patch`, the immutable live `Patch`; `cues`, a `CueListView` with positions and cues but no mutators; `live_actions()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). `connect` takes device and port names; `disconnect`, `set_connection_ports` and `set_connection_level` take a connection of the patch, found by its ports, so one read before a level change still designates it. The UI imports no `application` or `infrastructure` module. The app saves the project as soon as the MIDI clock setup or a default port changes, because they are not part of any cue; cue edits are saved on quit (and by `save_project`). Default ports (`default_input`, `default_output`, `set_default_input`, `set_default_output`) are the project's choice over the rig's (`Device` is read-only).
 
 ### Change events
 
@@ -76,11 +77,11 @@ The app announces changes with four `frangilive.events.Event`s: plain-Python obs
 | `cues_changed` | Cue and action edits, `create_cue`, `save_live_cue`, `delete_cue`, `select_cue` (standby) |
 | `live_changed` | `create_cue` (the new cue is live) |
 
-A fire or a recall (`go`, `jump_to_cue`, previous, first, `recall_live_cue`, `load_cues`, deleting the live cue) emits all four. Subscribers run synchronously; one that raises is logged and the others still run (tests turn that log into a failure, see `tests/conftest.py`).
+A fire or a recall (`go`, `jump_to_cue`, previous, first, `recall_live_cue`, `load_project`, deleting the live cue) emits all four. Default port changes emit nothing: nothing is drawn from them. Subscribers run synchronously; one that raises is logged and the others still run (tests turn that log into a failure, see `tests/conftest.py`).
 
 Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. The patcher canvas follows `patch_changed`, the MIDI canvas and the transport bar `clock_changed`, the cue sidebar all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
 
-Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory cue repository, unless a test passes its own (for example a `JsonCueRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
+Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory project repository, unless a test passes its own (for example a `JsonProjectRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
 
 ## Native processes
 
@@ -147,15 +148,23 @@ Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by ha
 Domain objects reference library objects (`Device`, `AudioPort`). For persistence each has an immutable **snapshot** that refers to devices and ports by name:
 
 ```
-CueList ──to_snapshot()──▶ CueListSnapshot ──to_dict()──▶ cues.json
+Project ──to_snapshot()──▶ ProjectSnapshot ──to_dict()──▶ project.json
         ◀─from_snapshot(library)──         ◀─from_dict()──
 ```
 
-- `CueListSnapshot` holds the cues, `live_index`, `standby_index` and the `MidiClockSnapshot` (project tempo, clock targets).
-- `CueSnapshot` holds id, name, colour and action snapshots, each serialised with a `"type"` discriminator (`audio_patch`, `tempo`, `program_change`), registered in `_SNAPSHOT_TYPES`.
-- The JSON keys still say `instrument`, `source_instrument` and `target_instrument` (the names from before `AudioInstrument` became `Device`), so existing cue files load unchanged.
-- Loading resolves names against the current `DeviceLibrary`. Unknown action types, malformed actions and actions on devices or ports no longer in the library are skipped with a warning, so a rig change never prevents the cue file from loading.
-- Legacy formats are still read: cues with only `connections` (an audio patch), and a single `current_index` instead of live/standby.
+```json
+{
+  "format": "frangilive.project", "version": 1,
+  "midi_clock": { "bpm": 120.0, "targets": [{ "device": "Digitakt", "port": "USB", "clock": true, "transport": true, "channel": 1, "program": 0 }] },
+  "port_defaults": { "inputs": {}, "outputs": { "Digitakt": "Track 5" } },
+  "cue_list": { "live_index": 0, "standby_index": 1, "cues": [{ "id": "…", "name": "Intro", "color": null, "actions": [] }] }
+}
+```
+
+- `ProjectSnapshot` holds the `CueListSnapshot` (cues, `live_index`, `standby_index`), the `MidiClockSnapshot` (project tempo, clock targets) and the `PortDefaultsSnapshot`.
+- `CueSnapshot` holds id, name, colour and action snapshots, each serialised with a `"type"` discriminator (`audio_patch`, `tempo`, `program_change`), registered in `_SNAPSHOT_TYPES`. Connections and program changes name their devices with `source_device`/`target_device` and `device`.
+- Loading resolves names against the current `DeviceLibrary`. Unknown action types, malformed actions, and actions, clock targets or default ports on devices or ports no longer in the library are skipped with a warning, so a rig change never prevents the project from loading.
+- `JsonProjectRepository` adds the `format` and `version` envelope and guards the file: it saves to a temporary file and replaces `project.json` with it, so a crash mid-save keeps the previous file; it renames a file it cannot read to `project.json.unreadable-<time>` before the app starts an empty project, which would otherwise be saved over it; and it leaves a file from a newer version alone, saving nothing that session. A format change bumps `VERSION` and converts older files in `load()`.
 
 To add an action type: write the action and its snapshot, register the snapshot in `_SNAPSHOT_TYPES`, and handle it in `ManageCuesUseCase._execute()`.
 

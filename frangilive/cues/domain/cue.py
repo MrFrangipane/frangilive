@@ -13,7 +13,6 @@ from frangilive.cues.domain.cue_action import (
     PATCH_KEY,
     TEMPO_KEY,
     ApplyAudioPatch,
-    AudioPatchSnapshot,
     CueAction,
     CueActionSnapshot,
     SendMidiProgramChange,
@@ -60,11 +59,7 @@ class CueSnapshot:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CueSnapshot:
-        if "actions" in data:
-            actions = tuple(a for a in (action_snapshot_from_dict(d) for d in data["actions"]) if a is not None)
-        else:
-            # Legacy cue: only an audio patch
-            actions = (AudioPatchSnapshot.from_dict({"connections": data.get("connections", [])}),)
+        actions = tuple(a for a in (action_snapshot_from_dict(d) for d in data.get("actions", [])) if a is not None)
         try:
             color = CueColor(data["color"]) if data.get("color") is not None else None
         except ValueError:

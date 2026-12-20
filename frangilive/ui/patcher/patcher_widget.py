@@ -105,10 +105,10 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         return device.inputs
 
     def _default_output(self, device: Device):
-        return device.get_default_output()
+        return self._app.default_output(device.name)
 
     def _default_input(self, device: Device):
-        return device.get_default_input()
+        return self._app.default_input(device.name)
 
     def _is_device_enabled(self, device: Device) -> bool:
         return True
@@ -559,7 +559,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         menu.addSection(f"{device.name} Ports")
 
         if self.port_defaults_menu and len(device.outputs) > 1:
-            default_output = device.get_default_output()
+            default_output = self._default_output(device)
             output_name = default_output.name if default_output else "None"
             out_action = menu.addAction(f"Select Default Output ({output_name})")
             out_action.triggered.connect(
@@ -567,7 +567,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             )
 
         if self.port_defaults_menu and len(device.inputs) > 1:
-            default_input = device.get_default_input()
+            default_input = self._default_input(device)
             input_name = default_input.name if default_input else "None"
             in_action = menu.addAction(f"Select Default Input ({input_name})")
             in_action.triggered.connect(
@@ -590,15 +590,13 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _select_default_port(self, device: Device, is_output: bool):
         port_list = device.outputs if is_output else device.inputs
+        set_default = self._app.set_default_output if is_output else self._app.set_default_input
         if len(port_list) <= 1:
             if len(port_list) == 1:
-                if is_output:
-                    device.set_default_output(port_list[0].name)
-                else:
-                    device.set_default_input(port_list[0].name)
+                set_default(device.name, port_list[0].name)
             return
 
-        default_port = device.get_default_output() if is_output else device.get_default_input()
+        default_port = self._default_output(device) if is_output else self._default_input(device)
         dialog = PortSelectorDialog(
             device_name=device.name,
             port_names=[p.name for p in port_list],
@@ -609,11 +607,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         )
 
         if dialog.exec() and dialog.selected_port:
-            if is_output:
-                device.set_default_output(dialog.selected_port)
-            else:
-                device.set_default_input(dialog.selected_port)
-
+            set_default(device.name, dialog.selected_port)
             self.update()
 
     def _connect_devices(

@@ -8,6 +8,8 @@ dist/
 .junie
 .idea
 cues.json
+project.json
+project.json.*
 frangilive/resources/icons
 frangilive/resources/devices.json
 ai-*

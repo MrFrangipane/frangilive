@@ -8,17 +8,16 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
-from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.jack.native_line_process import NativeLineProcess
-from frangilive.midi.domain.midi_clock import MidiClock, MidiClockTarget
+from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot, MidiClockTarget
 from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, pattern_to_regex
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
+from frangilive.project.infrastructure.json_project_repository import JsonProjectRepository
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
@@ -54,12 +53,12 @@ class _Repo(DeviceRepository):
 class _Base(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.cues_path = Path(self.temp_dir.name) / "cues.json"
+        self.project_path = Path(self.temp_dir.name) / "project.json"
         self.clock = MockMidiClock()
         self.app = self._make_app(self.clock)
 
     def _make_app(self, clock):
-        return make_app(device_repo=_Repo(), cue_repo=JsonCueRepository(self.cues_path), midi_clock=clock)
+        return make_app(device_repo=_Repo(), project_repo=JsonProjectRepository(self.project_path), midi_clock=clock)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -113,9 +112,9 @@ class TestMidiClock(_Base):
         self.app.set_midi_clock_flags("Syntakt", clock=False)
         self.app.set_midi_bpm(98)
         self.app.send_midi_program_change("Syntakt", 4)
-        data = json.loads(self.cues_path.read_text())
+        data = json.loads(self.project_path.read_text())
         self.assertEqual(data["midi_clock"], {"bpm": 98.0, "targets": [{
-            "instrument": "Syntakt", "port": "USB", "clock": False, "transport": True, "channel": 1, "program": 4,
+            "device": "Syntakt", "port": "USB", "clock": False, "transport": True, "channel": 1, "program": 4,
         }]})
         clock = MockMidiClock()
         reloaded = self._make_app(clock)
@@ -123,19 +122,15 @@ class TestMidiClock(_Base):
         self.assertEqual(clock.bpm, 98.0)
         self.assertEqual(clock.outputs, {_pattern("Syntakt"): (False, True)})
 
-    def test_legacy_and_stale_project_files_load(self):
-        legacy = CueListSnapshot.from_dict({"cues": [], "midi_connections": [{
-            "source_instrument": "Digitakt", "source_port": "USB",
-            "target_instrument": "Syntakt", "target_port": "USB"}]})
-        self.assertEqual(legacy.midi_clock.targets, ())
-        snapshot = CueListSnapshot.from_dict({"cues": [], "midi_clock": {"bpm": 1000, "targets": [
-            {"instrument": "Gone", "port": "USB"},
-            {"instrument": "Digitakt", "port": "DIN"},
-            {"instrument": "Syntakt", "port": "USB", "channel": 99},
-            {"instrument": "Digitakt", "port": "USB"},
-            {"instrument": "Digitakt", "port": "USB"},
-        ]}})
-        clock = CueList.from_snapshot(snapshot, _make_library()).midi_clock
+    def test_stale_clock_setup_loads(self):
+        snapshot = MidiClockSnapshot.from_dict({"bpm": 1000, "targets": [
+            {"device": "Gone", "port": "USB"},
+            {"device": "Digitakt", "port": "DIN"},
+            {"device": "Syntakt", "port": "USB", "channel": 99},
+            {"device": "Digitakt", "port": "USB"},
+            {"device": "Digitakt", "port": "USB"},
+        ]})
+        clock = MidiClock.from_snapshot(snapshot, _make_library())
         self.assertEqual(clock.bpm, 300.0)
         self.assertEqual([t.device.name for t in clock.targets], ["Digitakt"])
 

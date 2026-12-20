@@ -28,6 +28,11 @@ class TestPatcherUI(unittest.TestCase):
         self.widget.resize(800, 600)
         self.panel = AudioWirePanel(self.app, self.widget)
 
+    def add_devices(self, *devices) -> None:
+        """Adds devices to the app's rig, as if they were in devices.json."""
+        self.app.device_library.devices.extend(devices)
+        self.app.device_library._devices_index.update({d.name: d for d in devices})
+
     def test_wire_inspector_selection_level_and_delete(self):
         source = self.app.device_library.get_device("Digitakt")
         target = self.app.device_library.get_device("Main LR")
@@ -74,8 +79,7 @@ class TestPatcherUI(unittest.TestCase):
 
         source = Device("cycle source", outputs=[AudioPort("out1", "o1"), AudioPort("out2", "o2"), AudioPort("out3", "o3")])
         target = Device("cycle target", inputs=[AudioPort("in", "i1")])
-        self.app.device_library.devices.extend([source, target])
-        self.app.device_library._devices_index.update({source.name: source, target.name: target})
+        self.add_devices(source, target)
         for port in source.outputs:
             self.assertTrue(self.app.connect(source.name, port.name, target.name, "in"))
         self.widget._calculate_node_rects()
@@ -141,8 +145,7 @@ class TestPatcherUI(unittest.TestCase):
 
         source = Device("test source", outputs=[AudioPort("out1", "o1"), AudioPort("out2", "o2")])
         target = Device("test target", inputs=[AudioPort("in1", "i1"), AudioPort("in2", "i2")])
-        self.app.device_library.devices.extend([source, target])
-        self.app.device_library._devices_index.update({source.name: source, target.name: target})
+        self.add_devices(source, target)
         self.assertTrue(self.app.connect(source.name, "out1", target.name, "in1"))
         self.assertTrue(self.app.set_connection_level(self.app.patch.find((source.name, "out1", target.name, "in1")), -7.0))
         self.widget.select((source.name, "out1", target.name, "in1"))
@@ -387,11 +390,12 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_explicit_default_port_selection_still_customizes_default_port(self):
         digitakt = self.app.device_library.get_device("Digitakt")
-        self.assertEqual(digitakt.get_default_output().name, "Main LR")
+        self.assertEqual(self.widget._default_output(digitakt).name, "Main LR")
 
-        # Explicitly change default port
-        digitakt.set_default_output("Track 5")
-        self.assertEqual(digitakt.get_default_output().name, "Track 5")
+        # Explicitly change default port: saved in the project, the rig is not changed
+        self.assertTrue(self.app.set_default_output("Digitakt", "Track 5"))
+        self.assertEqual(self.widget._default_output(digitakt).name, "Track 5")
+        self.assertEqual(digitakt.get_default_output().name, "Main LR")
 
     def test_cancel_port_selection_cancels_drag_altogether(self):
         digitakt = self.app.device_library.get_device("Digitakt")
@@ -857,6 +861,7 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(self.widget._format_aggregated_connection_label(conn_multi_to_multi), "OutB → InY")
 
         # 3e. A single connection between default ports needs no label, even between multi-port devices
+        self.add_devices(inst_a, inst_b)
         conn_defaults = [AudioConnection(inst_a, inst_a.outputs[0], inst_b, inst_b.inputs[0])]
         self.assertEqual(self.widget._format_aggregated_connection_label(conn_defaults), "")
 

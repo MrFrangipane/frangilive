@@ -9,7 +9,6 @@ from frangilive.cues.domain.cue_action import (
     PATCH_KEY,
     TEMPO_KEY,
     ApplyAudioPatch,
-    AudioPatchSnapshot,
     ProgramChangeSnapshot,
     SendMidiProgramChange,
     SetTempo,
@@ -55,7 +54,8 @@ class _Fixture(unittest.TestCase):
         self.manage_connections = ManageConnectionsUseCase(self.mock_audio, self.live, self.library)
         self.cue_list = CueList()
         self.clock = MockMidiClock()
-        self.manage_midi_clock = ManageMidiClockUseCase(self.clock, self.cue_list.midi_clock, self.live, self.library)
+        self.midi_clock = MidiClock()
+        self.manage_midi_clock = ManageMidiClockUseCase(self.clock, self.midi_clock, self.live, self.library)
         self.manage_cues = ManageCuesUseCase(
             cue_list=self.cue_list,
             manage_connections=self.manage_connections,
@@ -300,9 +300,9 @@ class TestManageCues(_Fixture):
         self._show()
         self.manage_cues.go()
         self.assertEqual(self.live.bpm, 100.0)
-        self.assertEqual(self.cue_list.midi_clock.bpm, 120.0)
+        self.assertEqual(self.midi_clock.bpm, 120.0)
         self.manage_midi_clock.set_bpm(90)
-        self.assertEqual(self.cue_list.midi_clock.bpm, 90.0)
+        self.assertEqual(self.midi_clock.bpm, 90.0)
 
     def test_program_change_does_not_need_a_clock_target(self):
         self.assertEqual(self.manage_midi_clock.midi_clock.targets, [])
@@ -399,7 +399,7 @@ class TestSnapshots(_Fixture):
     def test_audio_connection_snapshot_roundtrip(self):
         snapshot = self.conn1.to_snapshot()
         data = snapshot.to_dict()
-        self.assertEqual(data, {"source_instrument": "SynthA", "source_port": "Out1", "target_instrument": "EffectB",
+        self.assertEqual(data, {"source_device": "SynthA", "source_port": "Out1", "target_device": "EffectB",
                                 "target_port": "In1", "level_db": 0.0})
         self.assertEqual(AudioConnectionSnapshot.from_dict(data), snapshot)
         legacy_data = {key: value for key, value in data.items() if key != "level_db"}
@@ -415,7 +415,7 @@ class TestSnapshots(_Fixture):
         data = snapshot.to_dict()
         self.assertEqual(data["id"], cue.id)
         self.assertEqual([a["type"] for a in data["actions"]], ["audio_patch", "tempo", "program_change", "tempo"])
-        self.assertEqual(data["actions"][2], {"type": "program_change", "instrument": "SynthA", "channel": 2,
+        self.assertEqual(data["actions"][2], {"type": "program_change", "device": "SynthA", "channel": 2,
                                               "program": 12, "port": "DIN"})
         self.assertEqual(CueSnapshot.from_dict(data), snapshot)
         restored = CueSnapshot.from_dict(data).to_cue(self.library)
@@ -424,17 +424,9 @@ class TestSnapshots(_Fixture):
         with self.assertRaises(FrozenInstanceError):
             snapshot.name = "Mutated"
 
-    def test_legacy_cue_becomes_a_patch_action(self):
-        data = {"name": "Old", "connections": [self.conn1.to_snapshot().to_dict()]}
-        snapshot = CueSnapshot.from_dict(data)
-        self.assertEqual(snapshot.actions, (AudioPatchSnapshot((self.conn1.to_snapshot(),)),))
-        cue = snapshot.to_cue(self.library)
-        self.assertEqual(cue.actions, [ApplyAudioPatch((self.conn1,))])
-        self.assertTrue(cue.id)
-
     def test_program_change_port_defaults_to_first_midi_input(self):
         snapshot = CueSnapshot.from_dict({"name": "PC", "actions": [
-            {"type": "program_change", "instrument": "SynthA", "channel": 1, "program": 12}]})
+            {"type": "program_change", "device": "SynthA", "channel": 1, "program": 12}]})
         self.assertEqual(snapshot.actions, (ProgramChangeSnapshot("SynthA", 1, 12),))
         self.assertEqual(snapshot.to_cue(self.library).actions[0].port.name, "USB")
 
@@ -443,12 +435,12 @@ class TestSnapshots(_Fixture):
             {"type": "laser_show"},
             {"type": "tempo"},  # Malformed
             {"type": "tempo", "bpm": 128},
-            {"type": "program_change", "instrument": "Gone", "channel": 1, "program": 1},
-            {"type": "program_change", "instrument": "SynthA", "channel": 1, "program": 1, "port": "Gone"},
-            {"type": "program_change", "instrument": "MasterC", "channel": 1, "program": 1},  # No MIDI
+            {"type": "program_change", "device": "Gone", "channel": 1, "program": 1},
+            {"type": "program_change", "device": "SynthA", "channel": 1, "program": 1, "port": "Gone"},
+            {"type": "program_change", "device": "MasterC", "channel": 1, "program": 1},  # No MIDI
             {"type": "audio_patch", "connections": [
                 self.conn1.to_snapshot().to_dict(),
-                {"source_instrument": "Ghost", "source_port": "Out1", "target_instrument": "EffectB",
+                {"source_device": "Ghost", "source_port": "Out1", "target_device": "EffectB",
                  "target_port": "In1"}]},
         ]}
         with self.assertLogs("frangilive.cues.domain.cue_action", "WARNING") as logs:
@@ -460,7 +452,7 @@ class TestSnapshots(_Fixture):
 
     def test_cue_list_snapshot_roundtrip(self):
         cue_list = CueList(cues=[Cue(name="Verse", actions=[ApplyAudioPatch((self.conn1,))]), Cue(name="Chorus")],
-                           live_index=0, standby_index=0, midi_clock=MidiClock(bpm=98))
+                           live_index=0, standby_index=0)
         snapshot = cue_list.to_snapshot()
         data = snapshot.to_dict()
         self.assertEqual((data["live_index"], data["standby_index"]), (0, 0))
@@ -470,20 +462,8 @@ class TestSnapshots(_Fixture):
         self.assertEqual([c.name for c in restored], ["Verse", "Chorus"])
         self.assertEqual(restored[0].actions, [ApplyAudioPatch((self.conn1,))])
         self.assertEqual((restored.live_index, restored.standby_index), (0, 0))
-        self.assertEqual(restored.midi_clock.bpm, 98.0)
         with self.assertRaises(FrozenInstanceError):
             snapshot.live_index = 1
-
-    def test_legacy_current_index_becomes_live_and_standby(self):
-        cues = [{"name": n, "connections": []} for n in "ABC"]
-        snapshot = CueListSnapshot.from_dict({"cues": cues, "current_index": 1})
-        self.assertEqual((snapshot.live_index, snapshot.standby_index), (1, 2))
-        cue_list = snapshot.to_cue_list(self.library)
-        self.assertEqual((cue_list.live_index, cue_list.standby_index), (1, 2))
-        last = CueListSnapshot.from_dict({"cues": cues, "current_index": 2}).to_cue_list(self.library)
-        self.assertEqual((last.live_index, last.standby_index), (2, None))
-        empty = CueListSnapshot.from_dict({"cues": [], "current_index": None}).to_cue_list(self.library)
-        self.assertEqual((empty.live_index, empty.standby_index), (None, None))
 
     def test_duplicate_ids_are_regenerated(self):
         data = {"cues": [{"id": "same", "name": "A", "actions": []}, {"id": "same", "name": "B", "actions": []}]}

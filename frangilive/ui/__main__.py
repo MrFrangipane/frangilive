@@ -23,7 +23,7 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName("Frangilive")
     app.setOrganizationName("Frangitron")
-    app.aboutToQuit.connect(frangilive_app.save_cues)
+    app.aboutToQuit.connect(frangilive_app.save_project)
     css.load_theme(app, THEME, APP_STYLESHEET)
 
     main_container = MainWidget(app=frangilive_app)

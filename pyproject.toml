@@ -42,6 +42,6 @@ pythonpath = ["."]
 line-length = 120
 
 [tool.ruff.lint]
-# Broad `except Exception` blocks are deliberate: at JACK, Overwitch, a2j and cue file boundaries the app logs and
+# Broad `except Exception` blocks are deliberate: at JACK, Overwitch, a2j and project file boundaries the app logs and
 # carries on rather than crash during a show.
 ignore = ["BLE001"]

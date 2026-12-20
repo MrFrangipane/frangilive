@@ -4,8 +4,12 @@ from .audio_port import AudioPort
 from .midi_port import MidiPort
 
 
-@dataclass
+@dataclass(frozen=True)
 class Device:
+    """
+    A device of the rig: its audio ports and MIDI inputs, and its default ports. Read-only: a project can
+    choose other default ports (see PortDefaults).
+    """
     name: str
     inputs: list[AudioPort] = field(default_factory=list)
     outputs: list[AudioPort] = field(default_factory=list)
@@ -43,14 +47,6 @@ class Device:
 
     def get_default_output(self) -> AudioPort | None:
         return self._get_default_port(self.outputs, self.default_output_name, 'default output')
-
-    def set_default_input(self, name: str) -> None:
-        self.get_input(name)
-        self.default_input_name = name
-
-    def set_default_output(self, name: str) -> None:
-        self.get_output(name)
-        self.default_output_name = name
 
     @property
     def has_midi(self) -> bool:
