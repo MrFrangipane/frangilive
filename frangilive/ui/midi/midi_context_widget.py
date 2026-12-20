@@ -4,9 +4,10 @@ from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.ui import icons
-from frangilive.ui.midi.midi_clock_widget import MidiClockWidget
-from frangilive.ui.patcher.config import PatcherWidgetConfig
-from frangilive.ui.patcher.context_widget import PatcherContextWidget, WirePanel
+from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.graph.config import GraphCanvasConfig
+from frangilive.ui.graph.context_widget import GraphContextWidget, WirePanel
+from frangilive.ui.midi.midi_clock_model import MidiClockModel
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
@@ -17,8 +18,9 @@ class MidiWirePanel(WirePanel):
     sends the program change.
     """
 
-    def __init__(self, app: FrangiliveApp, canvas: MidiClockWidget, parent: QWidget | None = None):
-        super().__init__(app, canvas, parent)
+    def __init__(self, app: FrangiliveApp, canvas: GraphCanvas, parent: QWidget | None = None):
+        super().__init__(canvas, parent)
+        self._app = app
         self._synced_key = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -54,8 +56,8 @@ class MidiWirePanel(WirePanel):
         self._follow_canvas()
 
     def _target(self):
-        wire = self._canvas.selected_connection()
-        return self._app.midi_clock.get_target(wire.target_device.name) if wire is not None else None
+        key = self._canvas.selected_key  # A clock wire's key is its target's device name
+        return self._app.midi_clock.get_target(key) if key is not None else None
 
     def sync(self) -> None:
         target = self._target()
@@ -91,17 +93,17 @@ class MidiWirePanel(WirePanel):
             self._canvas.refresh()
 
     def _delete(self) -> None:
-        wire = self._canvas.selected_connection()
-        if wire is not None:
-            self._canvas.disconnect_connection(wire)
+        if self._target() is not None:
+            self._canvas.disconnect(self._canvas.selected_key)
         else:
             self._canvas.refresh()
 
 
-class MidiContextWidget(PatcherContextWidget):
+class MidiContextWidget(GraphContextWidget):
     """MIDI context: [ wire panel | clock canvas ]."""
 
-    def __init__(self, app: FrangiliveApp, config: PatcherWidgetConfig | None = None, parent: QWidget | None = None):
-        canvas = MidiClockWidget(app=app, config=config)
+    def __init__(self, app: FrangiliveApp, config: GraphCanvasConfig | None = None, parent: QWidget | None = None):
+        canvas = GraphCanvas(MidiClockModel(app), config=config if config is not None else GraphCanvasConfig(
+            wire_curvature=0.0))
         panel = MidiWirePanel(app, canvas)
         super().__init__(canvas, panel, parent)

@@ -38,7 +38,7 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
 | `project` | What a show saves: the cue list, the MIDI clock setup and the default ports chosen per device, persisted together in `project.json`. | `Project`, `PortDefaults`, `ProjectRepository`, `JsonProjectRepository` |
 | `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture. Orchestrates `patcher` and `midi`, and turns the live state into actions (`live_actions()`). | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
-| `ui` | PySide6 widgets: Audio (patcher), MIDI (clock) and Cue (editor) contexts, the transport bar, the cue sidebar. | `MainWidget`, `PatcherWidget`, `CueWidget` |
+| `ui` | PySide6 widgets: Audio (patch) and MIDI (clock) contexts, both a `GraphCanvas` on a model; the Cue (editor) context, the transport bar, the cue sidebar. | `MainWidget`, `GraphCanvas`, `CueWidget` |
 
 Dependencies point from `project` to `cues`, `midi` and `devices`, from `cues` to `patcher`, `midi`, `live` and `devices`, and from everything to `devices`. `live` holds a `Patch`, so its domain depends on `patcher`'s; the application layers of `patcher`, `midi` and `cues` depend on `live`. Nothing depends on `ui`.
 
@@ -79,7 +79,18 @@ The app announces changes with four `frangilive.events.Event`s: plain-Python obs
 
 A fire or a recall (`go`, `jump_to_cue`, previous, first, `recall_live_cue`, `load_project`, deleting the live cue) emits all four. Default port changes emit nothing: nothing is drawn from them. Subscribers run synchronously; one that raises is logged and the others still run (tests turn that log into a failure, see `tests/conftest.py`).
 
-Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. The patcher canvas follows `patch_changed`, the MIDI canvas and the transport bar `clock_changed`, the cue sidebar all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
+Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. A graph canvas follows its model's `changed` event: `patch_changed` for the audio patch, `clock_changed` for the MIDI clock. The transport bar follows `clock_changed`, the cue sidebar all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
+
+### Graph canvas
+
+`frangilive/ui/graph/` is a touch graph editor that knows nothing of devices, patches or clocks. `GraphCanvas(model)` draws a `GraphModel`'s nodes on a ring (and in its centre) and its edges as arrows, and edits them through the model: drag to connect default ports, hold to choose a port, tap a wire to select it, double-tap or right-click a node for its menu. A model gives `GraphNode`s (key, label, icon, enabled, placement, caption) and `GraphEdge`s (an opaque key, and the node and port names at each end), the ports of each node and their defaults, `can_connect`, `connect` (returns the new edge's key, which the canvas selects), `disconnect(key)`, and a `changed` event.
+
+| Model | Nodes | Edges, and their key |
+|---|---|---|
+| `AudioPatchModel` (`ui/patcher/`) | A node per device | A connection, keyed by `AudioConnection.key`; `connection(key)` gives it back to the wire panel |
+| `MidiClockModel` (`ui/midi/`) | Devices (faded without MIDI), and the clock in the centre, captioned with the tempo and transport | A clock target, keyed by its device name |
+
+`GraphContextWidget` lays out [ wire panel | canvas ]; each context's `WirePanel` subclass follows the canvas's `wireChanged` and edits the selected edge through the app. `tests/test_graph_canvas.py` drives the canvas from a fake model, and checks that the package imports nothing outside `frangilive.ui` and `frangilive.events`.
 
 Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory project repository, unless a test passes its own (for example a `JsonProjectRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
 

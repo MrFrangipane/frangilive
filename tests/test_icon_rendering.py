@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
 from scripts.generate_icons import (
     generate_big_sky_icon,
     generate_digitakt_icon,
@@ -55,16 +56,16 @@ class TestIconRendering(unittest.TestCase):
                 renderer = QSvgRenderer(str(p))
                 self.assertTrue(renderer.isValid(), f"Icon {device.icon_name} is not a valid SVG")
 
-    def test_patcher_widget_loads_svg_icons(self):
-        widget = PatcherWidget(app=self.app)
+    def test_patch_canvas_loads_svg_icons(self):
+        widget = GraphCanvas(AudioPatchModel(self.app))
         for device in self.device_lib.devices:
             self.assertIn(device.name, widget._icons)
             icon = widget._icons[device.name]
             self.assertIsInstance(icon, QSvgRenderer)
             self.assertTrue(icon.isValid())
 
-    def test_patcher_widget_renders_with_svg_icons(self):
-        widget = PatcherWidget(app=self.app)
+    def test_patch_canvas_renders_with_svg_icons(self):
+        widget = GraphCanvas(AudioPatchModel(self.app))
         widget.resize(800, 600)
         image = QImage(800, 600, QImage.Format_ARGB32)
         widget.render(image)
