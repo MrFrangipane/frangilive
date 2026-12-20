@@ -356,11 +356,11 @@ class TestMidiClockUI(_Base):
         main.resize(1024, 600)
         main.show()
         self.assertEqual(main.context, MainWidget.AUDIO)
-        self.assertTrue(main.cue_widget.isVisible())
+        self.assertTrue(main.cue_sidebar.isVisible())
         main._context_buttons.button(MainWidget.MIDI).click()
         self.assertEqual(main.context, MainWidget.MIDI)
         self.assertTrue(main.midi_context.isVisible())
-        self.assertTrue(main.cue_widget.isVisible())  # The cue sidebar stays visible in every context
+        self.assertTrue(main.cue_sidebar.isVisible())  # The cue sidebar stays visible in every context
         self.assertFalse(main.audio_context.isVisible())
         main.close()
 

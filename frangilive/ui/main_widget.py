@@ -3,7 +3,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QStackedWi
 from frangilive.app import FrangiliveApp
 from frangilive.ui import icons
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, CueEditorWidget
-from frangilive.ui.cues.cue_widget import CueWidget
+from frangilive.ui.cues.cue_sidebar import CueSidebar
 from frangilive.ui.metrics import GUTTER
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget
 from frangilive.ui.midi.transport_bar import TransportBar
@@ -66,11 +66,11 @@ class MainWidget(QWidget):
         editor.addWidget(self._stack, stretch=1)
         layout.addLayout(editor, stretch=1)
 
-        self.cue_widget = CueWidget(app=app)
-        layout.addWidget(self.cue_widget, stretch=0)
+        self.cue_sidebar = CueSidebar(app=app)
+        layout.addWidget(self.cue_sidebar, stretch=0)
 
         self._context_buttons.idClicked.connect(self.set_context)
-        self.cue_widget.editModeChanged.connect(self.cue_editor_widget.set_editable)
+        self.cue_sidebar.editModeChanged.connect(self.cue_editor_widget.set_editable)
         self.cue_editor_widget.editorRequested.connect(
             lambda name: self.set_context(self.AUDIO if name == AUDIO_EDITOR else self.MIDI))
 

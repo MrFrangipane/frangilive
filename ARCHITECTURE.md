@@ -38,7 +38,7 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
 | `project` | What a show saves: the cue list, the MIDI clock setup and the default ports chosen per device, persisted together in `project.json`. | `Project`, `PortDefaults`, `ProjectRepository`, `JsonProjectRepository` |
 | `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture. Orchestrates `patcher` and `midi`, and turns the live state into actions (`live_actions()`). | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
-| `ui` | PySide6 widgets: Audio (patch) and MIDI (clock) contexts, both a `GraphCanvas` on a model; the Cue (editor) context, the transport bar, the cue sidebar. | `MainWidget`, `GraphCanvas`, `CueWidget` |
+| `ui` | PySide6 widgets: Audio (patch) and MIDI (clock) contexts, both a `GraphCanvas` on a model; the Cue (editor) context, the transport bar, the cue sidebar. | `MainWidget`, `GraphCanvas`, `CueSidebar` |
 
 Dependencies point from `project` to `cues`, `midi` and `devices`, from `cues` to `patcher`, `midi`, `live` and `devices`, and from everything to `devices`. `live` holds a `Patch`, so its domain depends on `patcher`'s; the application layers of `patcher`, `midi` and `cues` depend on `live`. Nothing depends on `ui`.
 
@@ -79,7 +79,19 @@ The app announces changes with four `frangilive.events.Event`s: plain-Python obs
 
 A fire or a recall (`go`, `jump_to_cue`, previous, first, `recall_live_cue`, `load_project`, deleting the live cue) emits all four. Default port changes emit nothing: nothing is drawn from them. Subscribers run synchronously; one that raises is logged and the others still run (tests turn that log into a failure, see `tests/conftest.py`).
 
-Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. A graph canvas follows its model's `changed` event: `patch_changed` for the audio patch, `clock_changed` for the MIDI clock. The transport bar follows `clock_changed`, the cue sidebar all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
+Widgets subscribe themselves with `frangilive/ui/app_events.subscribe(widget, events, callback)`, which unsubscribes when the widget is destroyed. A graph canvas follows its model's `changed` event: `patch_changed` for the audio patch, `clock_changed` for the MIDI clock. The transport bar follows `clock_changed`, the cue sidebar (`CueSidebar`) all four (the modified marker compares the live state with the live cue), and the cue editor `cues_changed`, except during its own edits: it updates its rows itself, so a stepper that is auto-repeating keeps its row. `MainWidget` wires only UI state: the context buttons, edit mode and "open this action's editor".
+
+### Cue sidebar
+
+`CueSidebar` (`ui/cues/cue_sidebar.py`) is the only part of the sidebar that talks to the app: it subscribes to the events, and turns each signal of its parts into one app call. The parts are passive: they show what they are given and emit signals.
+
+| Part | Shows | Emits |
+|---|---|---|
+| `CueListWidget` (`cue_list_view.py`) | The cue rows, through `show_cues(cue_list, modified)`; the row roles and delegate live there too | `rowTapped(row)` (moves standby), `rowHeld(row)` (fires it) |
+| `HoldGesture` (`ui/widgets/`) | The hold progress, through the list's hold role | `held(target)` after a second's press without moving |
+| `CaptureDialog` (`capture_dialog.py`) | A toggle per state key, for Save or New | `confirmed(mode, keys)` |
+| `CueEditBar` (`cue_edit_bar.py`) | New, Save, Delete Cue, Empty Patch (edit mode only) | One signal per button |
+| `PlaybackBar` (`playback_bar.py`) | First (edit mode only), Previous, GO | One signal per button, on press |
 
 ### Graph canvas
 

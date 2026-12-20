@@ -8,7 +8,8 @@ from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_action import ApplyAudioPatch, SetTempo
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.ui.cues.cue_editor_widget import CueEditorWidget
-from frangilive.ui.cues.cue_widget import LIVE_ROLE, MODIFIED_ROLE, CueWidget
+from frangilive.ui.cues.cue_list_view import LIVE_ROLE, MODIFIED_ROLE
+from frangilive.ui.cues.cue_sidebar import CueSidebar
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget
 from frangilive.ui.midi.transport_bar import TransportBar
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
@@ -33,7 +34,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.bar = TransportBar(app=self.app)
         self.audio = AudioContextWidget(app=self.app)
         self.midi = MidiContextWidget(app=self.app)
-        self.cues = CueWidget(app=self.app)
+        self.cues = CueSidebar(app=self.app)
         self.editor = CueEditorWidget(app=self.app)
 
     def test_a_recall_from_the_app_reaches_every_widget(self):
@@ -41,7 +42,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.app.go()
         self.assertEqual(self.bar.status_text, "140 BPM stopped")
         self.assertEqual(self.audio.canvas.model.edges(), [AudioPatchModel.edge(self.connection)])
-        self.assertTrue(self.cues._cue_list_widget.item(0).data(LIVE_ROLE))
+        self.assertTrue(self.cues.cue_list.item(0).data(LIVE_ROLE))
         self.assertEqual(self.editor.cue.name, "Empty")  # Follows standby
 
         key = self.connection.key
@@ -53,7 +54,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
 
     def test_live_changes_mark_the_live_cue_modified(self):
         self.app.go()
-        row = self.cues._cue_list_widget.item(0)
+        row = self.cues.cue_list.item(0)
         self.assertFalse(row.data(MODIFIED_ROLE))
         self.app.set_midi_bpm(90)
         self.assertTrue(row.data(MODIFIED_ROLE))
@@ -81,7 +82,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.assertIs(self.editor.row(0), row)  # Not rebuilt: an auto-repeating stepper keeps going
         row.steppers["bpm"].plus_button.click()
         self.assertEqual(self.editor.cue.actions[0], SetTempo(142))
-        self.assertIn("Tempo 142", self.cues._cue_list_widget.item(0).text())  # The sidebar follows
+        self.assertIn("Tempo 142", self.cues.cue_list.item(0).text())  # The sidebar follows
 
 
 class TestSubscriptionLifetime(unittest.TestCase):

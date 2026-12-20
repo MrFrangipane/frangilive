@@ -9,7 +9,7 @@ from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPatch, SetTempo, program_change_key
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, MIDI_EDITOR, CueEditorWidget
-from frangilive.ui.cues.cue_widget import (
+from frangilive.ui.cues.cue_list_view import (
     BADGES_ROLE,
     COLOR_ROLE,
     HOLD_ROLE,
@@ -17,8 +17,8 @@ from frangilive.ui.cues.cue_widget import (
     MODIFIED_ROLE,
     STANDBY_ROLE,
     TITLE_ROLE,
-    CueWidget,
 )
+from frangilive.ui.cues.cue_sidebar import CueSidebar
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, WIRE_INSPECTOR_WIDTH
@@ -48,29 +48,29 @@ class TestCueUI(_Base):
     def setUp(self):
         super().setUp()
         self.audio_context = AudioContextWidget(app=self.app)
-        self.cue_widget = CueWidget(app=self.app)
-        self.cue_widget.resize(300, 600)
+        self.cue_sidebar = CueSidebar(app=self.app)
+        self.cue_sidebar.resize(300, 600)
 
     def rows(self):
-        widget = self.cue_widget._cue_list_widget
+        widget = self.cue_sidebar.cue_list
         return [widget.item(i) for i in range(widget.count())]
 
     def test_initial_state(self):
         self.assertEqual(len(self.app.cues), 0)
-        self.assertEqual(self.cue_widget._cue_list_widget.count(), 0)
-        self.assertFalse(self.cue_widget._btn_go.isEnabled())
+        self.assertEqual(self.cue_sidebar.cue_list.count(), 0)
+        self.assertFalse(self.cue_sidebar.playback_bar.go_button.isEnabled())
 
     def test_new_cue_through_capture_panel(self):
         self.connect_digitakt()
-        self.cue_widget._btn_new.click()
+        self.cue_sidebar.edit_bar.new_button.click()
         self.assertEqual(len(self.app.cues), 0)  # Opens the capture toggles first
-        self.assertFalse(self.cue_widget._capture_panel.isHidden())
-        self.assertEqual(self.cue_widget.capture_selection(), [TEMPO_KEY, PATCH_KEY])  # All for a new cue
-        self.cue_widget._btn_capture_create.click()
+        self.assertFalse(self.cue_sidebar.capture_dialog.isHidden())
+        self.assertEqual(self.cue_sidebar.capture_selection(), [TEMPO_KEY, PATCH_KEY])  # All for a new cue
+        self.cue_sidebar.capture_dialog.create_button.click()
 
-        self.assertTrue(self.cue_widget._capture_panel.isHidden())
+        self.assertTrue(self.cue_sidebar.capture_dialog.isHidden())
         self.assertEqual(len(self.app.cues), 1)
-        self.assertEqual(self.cue_widget._cue_list_widget.count(), 1)
+        self.assertEqual(self.cue_sidebar.cue_list.count(), 1)
         text = self.rows()[0].text()
         self.assertIn("1. Cue 1", text)
         self.assertIn("Patch 1", text)
@@ -80,9 +80,9 @@ class TestCueUI(_Base):
 
     def test_new_cue_with_unchecked_keys(self):
         self.connect_digitakt()
-        self.cue_widget.open_capture("new")
-        self.cue_widget.set_capture_checked(TEMPO_KEY, False)
-        self.cue_widget.confirm_capture()
+        self.cue_sidebar.open_capture("new")
+        self.cue_sidebar.set_capture_checked(TEMPO_KEY, False)
+        self.cue_sidebar.confirm_capture()
         self.assertEqual(self.app.cues[0].state_keys(), [PATCH_KEY])
         self.assertNotIn("Tempo", self.rows()[0].text())
         self.assertIsNone(self.rows()[0].data(BADGES_ROLE).bpm)
@@ -90,63 +90,63 @@ class TestCueUI(_Base):
     def test_badges(self):
         self.app.send_program_change_to("Digitakt", 1, 3)
         self.app.send_program_change_to("Syntakt", 2, 4)
-        self.cue_widget.create_new_cue()
+        self.cue_sidebar.create_new_cue()
         self.assertEqual(self.rows()[0].text(), "1. Cue 1  Patch 0  Tempo 120  PC×2 (live)")
         self.assertEqual(self.rows()[0].data(BADGES_ROLE), CueBadges(cables=0, bpm=120.0, programs=2))
 
     def test_go_fires_standby_and_rows_show_live_and_standby(self):
         self.connect_digitakt()
-        self.cue_widget.create_new_cue()
-        self.cue_widget.empty_patch()
-        self.cue_widget.create_new_cue()
+        self.cue_sidebar.create_new_cue()
+        self.cue_sidebar.empty_patch()
+        self.cue_sidebar.create_new_cue()
         self.app.jump_to_cue(0)
-        self.cue_widget.refresh_cues()
+        self.cue_sidebar.refresh_cues()
 
         rows = self.rows()
         self.assertEqual([r.data(LIVE_ROLE) for r in rows], [True, False])
         self.assertEqual([r.data(STANDBY_ROLE) for r in rows], [False, True])
         self.assertTrue(rows[0].text().startswith("1. Cue 1"))
         self.assertTrue(rows[0].text().endswith("(live)"))
-        self.assertTrue(self.cue_widget._btn_go.isEnabled())
+        self.assertTrue(self.cue_sidebar.playback_bar.go_button.isEnabled())
 
-        self.cue_widget._btn_go.click()
+        self.cue_sidebar.playback_bar.go_button.click()
         self.assertEqual(self.app.cues.live_index, 1)
         self.assertIsNone(self.app.cues.standby_index)
         self.assertEqual(len(self.app.live.patch.connections), 0)
-        self.assertFalse(self.cue_widget._btn_go.isEnabled())  # End of list
+        self.assertFalse(self.cue_sidebar.playback_bar.go_button.isEnabled())  # End of list
 
-        self.cue_widget._btn_prev.click()
+        self.cue_sidebar.playback_bar.previous_button.click()
         self.assertEqual(self.app.cues.live_index, 0)
         self.assertEqual(len(self.app.live.patch.connections), 1)
-        self.cue_widget._btn_go.click()
-        self.cue_widget._btn_first.click()
+        self.cue_sidebar.playback_bar.go_button.click()
+        self.cue_sidebar.playback_bar.first_button.click()
         self.assertEqual(self.app.cues.live_index, 0)
 
     def test_tapping_a_row_moves_standby_only(self):
         self.connect_digitakt()
-        self.cue_widget.create_new_cue()
-        self.cue_widget.empty_patch()
-        self.cue_widget.create_new_cue()  # Live: cue 2, empty patch
+        self.cue_sidebar.create_new_cue()
+        self.cue_sidebar.empty_patch()
+        self.cue_sidebar.create_new_cue()  # Live: cue 2, empty patch
         standby = []
         self.app.cues_changed.subscribe(lambda: standby.append(self.app.cues.standby_index))
 
-        self.cue_widget._cue_list_widget.setCurrentRow(0)
+        self.cue_sidebar.cue_list.setCurrentRow(0)
         self.assertEqual(self.app.cues.standby_index, 0)
         self.assertEqual(self.app.cues.live_index, 1)
         self.assertEqual(len(self.app.live.patch.connections), 0)  # Not fired
         self.assertEqual(standby, [0])
         self.assertTrue(self.rows()[0].data(STANDBY_ROLE))
 
-        self.cue_widget.go()
+        self.cue_sidebar.go()
         self.assertEqual(self.app.cues.live_index, 0)
         self.assertEqual(len(self.app.live.patch.connections), 1)
 
     def test_tapping_a_row_keeps_the_scroll_position(self):
         for i in range(30):
             add_cue(self.app, Cue(f"Cue {i + 1}"))
-        self.cue_widget.show()
-        self.cue_widget.refresh_cues()
-        list_widget = self.cue_widget._cue_list_widget
+        self.cue_sidebar.show()
+        self.cue_sidebar.refresh_cues()
+        list_widget = self.cue_sidebar.cue_list
         scroll_bar = list_widget.verticalScrollBar()
         self.assertGreater(scroll_bar.maximum(), 0)
         scroll_bar.setValue(scroll_bar.maximum() // 2)
@@ -161,49 +161,49 @@ class TestCueUI(_Base):
     def test_go_scrolls_standby_into_view(self):
         for i in range(30):
             add_cue(self.app, Cue(f"Cue {i + 1}"))
-        self.cue_widget.show()
-        self.cue_widget.refresh_cues()
-        self.cue_widget.select_cue(28)
-        self.cue_widget.go()
-        list_widget = self.cue_widget._cue_list_widget
+        self.cue_sidebar.show()
+        self.cue_sidebar.refresh_cues()
+        self.cue_sidebar.select_cue(28)
+        self.cue_sidebar.go()
+        list_widget = self.cue_sidebar.cue_list
         self.assertTrue(list_widget.viewport().rect().intersects(list_widget.visualItemRect(list_widget.item(29))))
 
     def test_marks_have_their_own_column(self):
         add_cue(self.app, Cue("A"))
         add_cue(self.app, Cue("B"))
-        self.cue_widget.go()
+        self.cue_sidebar.go()
         rows = self.rows()
         self.assertEqual([r.data(LIVE_ROLE) for r in rows], [True, False])
         self.assertEqual([r.data(MODIFIED_ROLE) for r in rows], [False, False])
         self.assertEqual([r.data(TITLE_ROLE) for r in rows], ["1. A", "2. B"])
 
     def test_playback_buttons_act_on_press(self):
-        self.cue_widget.show()
+        self.cue_sidebar.show()
         for _ in range(3):
             add_cue(self.app, Cue("Cue"))
-        self.cue_widget.refresh_cues()
-        for button, expected in ((self.cue_widget._btn_go, 0),
-                                 (self.cue_widget._btn_go, 1),
-                                 (self.cue_widget._btn_prev, 0),
-                                 (self.cue_widget._btn_first, 0)):
+        self.cue_sidebar.refresh_cues()
+        for button, expected in ((self.cue_sidebar.playback_bar.go_button, 0),
+                                 (self.cue_sidebar.playback_bar.go_button, 1),
+                                 (self.cue_sidebar.playback_bar.previous_button, 0),
+                                 (self.cue_sidebar.playback_bar.first_button, 0)):
             QTest.mousePress(button, Qt.MouseButton.LeftButton)
             self.assertEqual(self.app.cues.live_index, expected)
             QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
             self.assertEqual(self.app.cues.live_index, expected)
 
     def _row_center(self, row):
-        list_widget = self.cue_widget._cue_list_widget
+        list_widget = self.cue_sidebar.cue_list
         return list_widget.visualItemRect(list_widget.item(row)).center()
 
     def test_long_press_on_a_row_fires_it(self):
         for name in ("A", "B", "C"):
             add_cue(self.app, Cue(name))
-        self.cue_widget.show()
-        self.cue_widget.refresh_cues()
-        self.cue_widget.long_press_animation.setDuration(50)
+        self.cue_sidebar.show()
+        self.cue_sidebar.refresh_cues()
+        self.cue_sidebar.cue_list.hold.animation.setDuration(50)
         live = []
         self.app.live_changed.subscribe(lambda: live.append(self.app.cues.live_index))
-        viewport = self.cue_widget._cue_list_widget.viewport()
+        viewport = self.cue_sidebar.cue_list.viewport()
 
         QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(2))
         self.assertEqual(self.app.cues.standby_index, 2)  # The tap itself only moves standby
@@ -218,10 +218,10 @@ class TestCueUI(_Base):
     def test_short_tap_or_drag_does_not_fire(self):
         for name in ("A", "B"):
             add_cue(self.app, Cue(name))
-        self.cue_widget.show()
-        self.cue_widget.refresh_cues()
-        self.cue_widget.long_press_animation.setDuration(100)
-        viewport = self.cue_widget._cue_list_widget.viewport()
+        self.cue_sidebar.show()
+        self.cue_sidebar.refresh_cues()
+        self.cue_sidebar.cue_list.hold.animation.setDuration(100)
+        viewport = self.cue_sidebar.cue_list.viewport()
 
         QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(1))
         QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=self._row_center(1))
@@ -234,127 +234,127 @@ class TestCueUI(_Base):
         self.assertIsNone(self.app.cues.live_index)
 
     def test_save_captures_selected_keys_into_live_cue(self):
-        self.cue_widget.create_new_cue([PATCH_KEY])
+        self.cue_sidebar.create_new_cue([PATCH_KEY])
         cue = self.app.cues.live_cue
         self.connect_digitakt()  # The sidebar follows the app's patch_changed
         self.assertTrue(self.rows()[0].data(MODIFIED_ROLE))
         self.assertIn("(live, modified)", self.rows()[0].text())
         self.app.set_midi_bpm(90)
 
-        self.cue_widget._btn_save.click()
-        self.assertTrue(self.cue_widget._btn_capture_create.isHidden())
-        self.assertFalse(self.cue_widget._btn_capture_overwrite.isHidden())
-        self.assertEqual(self.cue_widget.capture_selection(), [PATCH_KEY])  # What the cue already stores
-        self.assertIn("Save into 1. Cue 1", self.cue_widget._capture_title.text())
-        self.cue_widget.confirm_capture()
+        self.cue_sidebar.edit_bar.save_button.click()
+        self.assertTrue(self.cue_sidebar.capture_dialog.create_button.isHidden())
+        self.assertFalse(self.cue_sidebar.capture_dialog.overwrite_button.isHidden())
+        self.assertEqual(self.cue_sidebar.capture_selection(), [PATCH_KEY])  # What the cue already stores
+        self.assertIn("Save into 1. Cue 1", self.cue_sidebar.capture_dialog.title_label.text())
+        self.cue_sidebar.confirm_capture()
 
         self.assertEqual(len(cue.patch.connections), 1)
         self.assertIsNone(cue.tempo)
         self.assertFalse(self.rows()[0].data(MODIFIED_ROLE))
 
-        self.cue_widget.open_capture("save")
-        self.cue_widget.set_capture_checked(TEMPO_KEY, True)
-        self.cue_widget.confirm_capture()
+        self.cue_sidebar.open_capture("save")
+        self.cue_sidebar.set_capture_checked(TEMPO_KEY, True)
+        self.cue_sidebar.confirm_capture()
         self.assertEqual(cue.tempo.bpm, 90.0)
 
     def test_save_without_live_cue_creates_one(self):
-        self.cue_widget.open_capture("save")
-        self.assertFalse(self.cue_widget._btn_capture_create.isHidden())
-        self.cue_widget.confirm_capture()
+        self.cue_sidebar.open_capture("save")
+        self.assertFalse(self.cue_sidebar.capture_dialog.create_button.isHidden())
+        self.cue_sidebar.confirm_capture()
         self.assertEqual(len(self.app.cues), 1)
 
     def test_row_shows_cue_color(self):
-        self.cue_widget.create_new_cue()
+        self.cue_sidebar.create_new_cue()
         self.assertIsNone(self.rows()[0].data(COLOR_ROLE))
         self.app.set_cue_color(self.app.cues[0], CueColor.GREEN)
-        self.cue_widget.refresh_cues()
+        self.cue_sidebar.refresh_cues()
         self.assertEqual(self.rows()[0].data(COLOR_ROLE), CueColor.GREEN)
 
     def test_cancel_capture(self):
-        self.cue_widget.open_capture("new")
-        self.cue_widget._btn_capture_cancel.click()
-        self.assertTrue(self.cue_widget._capture_panel.isHidden())
-        self.assertFalse(self.cue_widget._edit_controls.isHidden())
+        self.cue_sidebar.open_capture("new")
+        self.cue_sidebar.capture_dialog.cancel_button.click()
+        self.assertTrue(self.cue_sidebar.capture_dialog.isHidden())
+        self.assertFalse(self.cue_sidebar.edit_bar.isHidden())
         self.assertEqual(len(self.app.cues), 0)
 
     def test_delete_cue(self):
         self.connect_digitakt()
-        self.cue_widget.create_new_cue()
-        self.cue_widget.empty_patch()
-        self.cue_widget.create_new_cue()
+        self.cue_sidebar.create_new_cue()
+        self.cue_sidebar.empty_patch()
+        self.cue_sidebar.create_new_cue()
         self.assertEqual(self.app.cues.live_index, 1)
 
         # Live cue at the end of the list: it is the one deleted, the previous cue is recalled
-        self.cue_widget.delete_cue()
+        self.cue_sidebar.delete_cue()
         self.assertEqual(len(self.app.cues), 1)
         self.assertEqual(self.app.cues.live_index, 0)
-        self.assertEqual(self.cue_widget._cue_list_widget.count(), 1)
+        self.assertEqual(self.cue_sidebar.cue_list.count(), 1)
         self.assertEqual(len(self.app.live.patch.connections), 1)
 
-        self.cue_widget.delete_cue()
+        self.cue_sidebar.delete_cue()
         self.assertEqual(len(self.app.cues), 0)
         self.assertIsNone(self.app.cues.live_index)
-        self.assertEqual(self.cue_widget._cue_list_widget.count(), 0)
+        self.assertEqual(self.cue_sidebar.cue_list.count(), 0)
         self.assertEqual(len(self.app.live.patch.connections), 0)
 
     def test_delete_targets_standby(self):
         for name in ("A", "B", "C"):
             add_cue(self.app, Cue(name))
-        self.cue_widget.go()
-        self.cue_widget.select_cue(2)
-        self.cue_widget.delete_cue()
+        self.cue_sidebar.go()
+        self.cue_sidebar.select_cue(2)
+        self.cue_sidebar.delete_cue()
         self.assertEqual([c.name for c in self.app.cues], ["A", "B"])
         self.assertEqual(self.app.cues.live_index, 0)
 
     def test_empty_patch_clears_connections(self):
         self.connect_digitakt()
         self.assertEqual(len(self.app.live.patch.connections), 1)
-        self.cue_widget.empty_patch()
+        self.cue_sidebar.empty_patch()
         self.assertEqual(len(self.app.live.patch.connections), 0)
 
     def test_delete_button_hold_and_release_only_deletes_one_cue(self):
         for _ in range(3):
-            self.cue_widget.create_new_cue()
+            self.cue_sidebar.create_new_cue()
         self.assertEqual(len(self.app.cues), 3)
         self.assertEqual(self.app.cues.live_index, 2)
 
-        self.cue_widget._btn_delete.animation.setDuration(50)
-        QTest.mousePress(self.cue_widget._btn_delete, Qt.MouseButton.LeftButton)
+        self.cue_sidebar.edit_bar.delete_button.animation.setDuration(50)
+        QTest.mousePress(self.cue_sidebar.edit_bar.delete_button, Qt.MouseButton.LeftButton)
         QTest.qWait(100)
-        QTest.mouseRelease(self.cue_widget._btn_delete, Qt.MouseButton.LeftButton)
+        QTest.mouseRelease(self.cue_sidebar.edit_bar.delete_button, Qt.MouseButton.LeftButton)
         QTest.qWait(50)
 
         self.assertEqual(len(self.app.cues), 2)
         self.assertEqual(self.app.cues.live_index, 1)
 
     def test_show_mode_hides_edit_controls(self):
-        self.cue_widget.show()
+        self.cue_sidebar.show()
         modes = []
-        self.cue_widget.editModeChanged.connect(modes.append)
-        self.cue_widget.open_capture("new")
-        self.cue_widget._btn_edit_mode.click()
+        self.cue_sidebar.editModeChanged.connect(modes.append)
+        self.cue_sidebar.open_capture("new")
+        self.cue_sidebar.edit_mode_button.click()
 
-        self.assertFalse(self.cue_widget.edit_mode)
+        self.assertFalse(self.cue_sidebar.edit_mode)
         self.assertEqual(modes, [False])
-        for hidden in (self.cue_widget._btn_new, self.cue_widget._btn_save, self.cue_widget._btn_delete,
-                       self.cue_widget._btn_empty, self.cue_widget._capture_panel, self.cue_widget._btn_first):
+        for hidden in (self.cue_sidebar.edit_bar.new_button, self.cue_sidebar.edit_bar.save_button, self.cue_sidebar.edit_bar.delete_button,
+                       self.cue_sidebar.edit_bar.empty_button, self.cue_sidebar.capture_dialog, self.cue_sidebar.playback_bar.first_button):
             self.assertFalse(hidden.isVisible())
-        for shown in (self.cue_widget._btn_go, self.cue_widget._btn_prev, self.cue_widget._cue_list_widget):
+        for shown in (self.cue_sidebar.playback_bar.go_button, self.cue_sidebar.playback_bar.previous_button, self.cue_sidebar.cue_list):
             self.assertTrue(shown.isVisible())
-        self.cue_widget.open_capture("new")
-        self.assertFalse(self.cue_widget._capture_panel.isVisible())
+        self.cue_sidebar.open_capture("new")
+        self.assertFalse(self.cue_sidebar.capture_dialog.isVisible())
 
-        self.cue_widget.set_edit_mode(True)
-        self.assertTrue(self.cue_widget._btn_new.isVisible())
+        self.cue_sidebar.set_edit_mode(True)
+        self.assertTrue(self.cue_sidebar.edit_bar.new_button.isVisible())
         self.assertEqual(modes, [False, True])
 
     def test_show_mode_still_plays(self):
         for name in ("A", "B"):
             add_cue(self.app, Cue(name))
-        self.cue_widget.refresh_cues()
-        self.cue_widget.set_edit_mode(False)
-        self.cue_widget._cue_list_widget.setCurrentRow(1)
-        self.cue_widget._btn_go.click()
+        self.cue_sidebar.refresh_cues()
+        self.cue_sidebar.set_edit_mode(False)
+        self.cue_sidebar.cue_list.setCurrentRow(1)
+        self.cue_sidebar.playback_bar.go_button.click()
         self.assertEqual(self.app.cues.live_index, 1)
 
 
@@ -518,23 +518,23 @@ class TestMainWidgetCues(_Base):
         for context in (MainWidget.AUDIO, MainWidget.MIDI, MainWidget.CUE):
             self.main._context_buttons.button(context).click()
             self.assertEqual(self.main.context, context)
-            self.assertTrue(self.main.cue_widget.isVisible())
+            self.assertTrue(self.main.cue_sidebar.isVisible())
 
     def test_panel_widths_stay_fixed_across_contexts_and_modes(self):
         for context in (MainWidget.AUDIO, MainWidget.MIDI, MainWidget.CUE):
             self.main.set_context(context)
             for editable in (True, False):
-                self.main.cue_widget.set_edit_mode(editable)
+                self.main.cue_sidebar.set_edit_mode(editable)
                 self.assertEqual(self.main.audio_context.wire_panel.width(), WIRE_INSPECTOR_WIDTH)
                 self.assertEqual(self.main.midi_context.wire_panel.width(), WIRE_INSPECTOR_WIDTH)
-                self.assertEqual(self.main.cue_widget.width(), CUE_SIDEBAR_WIDTH)
+                self.assertEqual(self.main.cue_sidebar.width(), CUE_SIDEBAR_WIDTH)
 
     def test_transport_bar_follows_cues(self):
         bar = self.main.transport_bar
         self.assertEqual(bar.status_text, "120 BPM stopped")
         add_cue(self.app, Cue("Fast", actions=[SetTempo(140)]))
-        self.main.cue_widget.refresh_cues()
-        self.main.cue_widget.go()
+        self.main.cue_sidebar.refresh_cues()
+        self.main.cue_sidebar.go()
         self.assertEqual(bar.status_text, "140 BPM stopped")
         self.assertEqual(self.app.midi_clock.bpm, 120.0)  # Recalled: not the project tempo
         bar.play_button.click()
@@ -546,8 +546,8 @@ class TestMainWidgetCues(_Base):
     def test_editor_follows_standby_and_opens_editors(self):
         add_cue(self.app, Cue("A", actions=[ApplyAudioPatch(())]))
         add_cue(self.app, Cue("B", actions=[SetTempo(90)]))
-        self.main.cue_widget.refresh_cues()
-        self.main.cue_widget.select_cue(1)
+        self.main.cue_sidebar.refresh_cues()
+        self.main.cue_sidebar.select_cue(1)
         self.assertEqual(self.main.cue_editor_widget.cue.name, "B")
         self.main.set_context(MainWidget.CUE)
         self.main.cue_editor_widget.row(0).summary_button.click()
@@ -555,25 +555,25 @@ class TestMainWidgetCues(_Base):
 
     def test_show_mode_makes_editor_read_only(self):
         add_cue(self.app, Cue("A"))
-        self.main.cue_widget.refresh_cues()
-        self.main.cue_widget.set_edit_mode(False)
+        self.main.cue_sidebar.refresh_cues()
+        self.main.cue_sidebar.set_edit_mode(False)
         self.assertFalse(self.main.cue_editor_widget._add_button.isEnabled())
-        self.main.cue_widget.set_edit_mode(True)
+        self.main.cue_sidebar.set_edit_mode(True)
         self.assertTrue(self.main.cue_editor_widget._add_button.isEnabled())
 
     def test_editing_actions_refreshes_badges(self):
         add_cue(self.app, Cue("A"))
-        self.main.cue_widget.refresh_cues()
+        self.main.cue_sidebar.refresh_cues()
         self.main.cue_editor_widget.refresh()
         self.main.cue_editor_widget.add_action(SetTempo(77))
-        self.assertIn("Tempo 77", self.main.cue_widget._cue_list_widget.item(0).text())
+        self.assertIn("Tempo 77", self.main.cue_sidebar.cue_list.item(0).text())
 
     def test_midi_changes_refresh_modified_marker(self):
         add_cue(self.app, Cue("A", actions=[SetTempo(120)]))
-        self.main.cue_widget.go()
-        self.assertFalse(self.main.cue_widget._cue_list_widget.item(0).data(MODIFIED_ROLE))
+        self.main.cue_sidebar.go()
+        self.assertFalse(self.main.cue_sidebar.cue_list.item(0).data(MODIFIED_ROLE))
         self.main.transport_bar.bpm_stepper.plus_button.click()
-        self.assertTrue(self.main.cue_widget._cue_list_widget.item(0).data(MODIFIED_ROLE))
+        self.assertTrue(self.main.cue_sidebar.cue_list.item(0).data(MODIFIED_ROLE))
         self.assertEqual(self.app.live.bpm, 121.0)
 
 

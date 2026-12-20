@@ -129,7 +129,7 @@ class TestPatcherUI(unittest.TestCase):
         self.assertFalse(self.panel.delete_button.isEnabled())
 
     def test_wire_inspector_follows_cue_navigation(self):
-        from frangilive.ui.cues.cue_widget import CueWidget
+        from frangilive.ui.cues.cue_sidebar import CueSidebar
 
         source = self.app.device_library.get_device("Digitakt")
         target = self.app.device_library.get_device("Main LR")
@@ -137,7 +137,7 @@ class TestPatcherUI(unittest.TestCase):
                target.name, target.get_default_input().name)
         self.app.connect(*key)
         context = AudioContextWidget(app=self.app)
-        cues = CueWidget(app=self.app)
+        cues = CueSidebar(app=self.app)
         cues.create_new_cue()
         self.app.set_connection_level(self.app.live.patch.find(key), -8.0)
         cues.create_new_cue()
