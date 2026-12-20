@@ -11,13 +11,12 @@ from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.events import Event
-from frangilive.live.domain.live_state import LiveState
+from frangilive.live.domain.live_state import LiveState, LiveStateView
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 from frangilive.midi.domain.midi_clock import MidiClock
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from frangilive.patcher.domain.patch import Patch
 from frangilive.project.domain.project import Project
 from frangilive.project.interfaces.project_repository import ProjectRepository
 
@@ -92,36 +91,23 @@ class FrangiliveApp:
         return self._device_library
 
     @property
-    def patch(self) -> Patch:
-        """The live audio patch. Immutable: each change makes a new one, so read it again after a change."""
-        return self._live.patch
+    def live(self) -> LiveStateView:
+        """What plays now: patch, live tempo, transport, last program per device channel. A read-only view."""
+        return LiveStateView(self._live)
 
     @property
     def cues(self) -> CueListView:
         return CueListView(self._project.cue_list)
 
     def live_actions(self) -> dict[StateKey, CueAction]:
-        """What is playing now, as state actions: patch, live tempo, last program per device channel."""
+        """The live state as the state actions a cue would hold (what capture records)."""
         return self._cues.live_actions()
 
     @property
     def midi_clock(self) -> MidiClock:
-        """The MIDI clock setup: project tempo and clock targets. Change it through the methods below."""
+        """The MIDI clock setup: project tempo and clock targets (live.bpm is the live tempo). Change it through
+        the methods below."""
         return self._midi.midi_clock
-
-    @property
-    def live_bpm(self) -> float:
-        """The tempo playing now, which cues can change (midi_clock.bpm is the project tempo)."""
-        return self._live.bpm
-
-    @property
-    def is_playing(self) -> bool:
-        """MIDI transport state."""
-        return self._live.playing
-
-    def last_program(self, device_name: str, channel: int) -> int | None:
-        """Last program sent to a device channel, whatever sent it."""
-        return self._live.last_program(device_name, channel)
 
     # Lifecycle (called by bootstrap.start_app, in this order)
 

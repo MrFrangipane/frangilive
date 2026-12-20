@@ -40,15 +40,15 @@ class TransportBar(QWidget):
         subscribe(self, app.clock_changed, self.sync)
 
     def sync(self) -> None:
-        playing = self._app.is_playing
-        self.bpm_stepper.setValue(round(self._app.live_bpm))
+        playing = self._app.live.playing
+        self.bpm_stepper.setValue(round(self._app.live.bpm))
         with QSignalBlocker(self.play_button):
             self.play_button.setChecked(playing)
             self.play_button.setText("Stop" if playing else "Start")
             icons.set_button_icon(self.play_button, "stop" if playing else "play_button")
 
     def _toggle_transport(self) -> None:
-        if self._app.is_playing:
+        if self._app.live.playing:
             self._app.stop_midi_transport()
         else:
             self._app.start_midi_transport()

@@ -31,7 +31,7 @@ class TestAppEvents(unittest.TestCase):
         app = self.app
         self.assertEqual(self.emitted(lambda: app.connect(*self.key)), [PATCH])
         self.assertEqual(self.emitted(lambda: app.connect(*self.key)), [])  # Already there: nothing changed
-        connection = app.patch.connections[0]
+        connection = app.live.patch.connections[0]
         self.assertEqual(self.emitted(lambda: app.set_connection_level(connection, -6.0)), [PATCH])
         output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertEqual(self.emitted(
@@ -106,8 +106,8 @@ class TestAppEvents(unittest.TestCase):
 
     def test_queries_emit_nothing(self):
         app = self.app
-        self.assertEqual(self.emitted(lambda: (app.patch, app.cues, app.live_actions(), app.live_bpm,
-                                               app.is_playing, app.is_live_cue_modified(), app.capture_keys(),
+        self.assertEqual(self.emitted(lambda: (app.live.patch, app.cues, app.live_actions(), app.live.bpm,
+                                               app.live.playing, app.is_live_cue_modified(), app.capture_keys(),
                                                app.save_project())), [])
 
 

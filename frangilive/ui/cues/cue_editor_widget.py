@@ -335,7 +335,7 @@ class CueEditorWidget(QWidget):
         target = self._app.midi_clock.get_target(device_name)
         channel = target.channel if target is not None else 1
         port_name = target.port.name if target is not None else None
-        program = self._app.last_program(device_name, channel) or 0
+        program = self._app.live.last_program(device_name, channel) or 0
         self.add_action(SendMidiProgramChange.for_device(device, channel, program, port_name))
 
     def add_action(self, action: CueAction) -> None:

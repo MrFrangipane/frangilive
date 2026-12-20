@@ -166,8 +166,8 @@ class TestAppPersistence(_Fixture):
         app = make_app(device_repo=device_repo, project_repo=repo)
         app.recall_live_cue()  # What bootstrap.start_app() does once outputs run
         self.assertEqual(app.cues.live_cue.name, "Song 1")
-        self.assertEqual(list(app.patch.connections), [connection])
-        self.assertEqual(app.live_bpm, 132.0)
+        self.assertEqual(list(app.live.patch.connections), [connection])
+        self.assertEqual(app.live.bpm, 132.0)
         self.assertEqual(app.midi_clock.bpm, 120.0)  # The recalled tempo is live, not the project tempo
 
     def test_app_save_and_reopen(self):
@@ -182,7 +182,7 @@ class TestAppPersistence(_Fixture):
         app2 = make_app(device_repo=device_repo, project_repo=repo)
         app2.recall_live_cue()
         self.assertEqual([c.name for c in app2.cues], ["Live Track 1"])
-        self.assertEqual(len(app2.patch.connections), 1)
+        self.assertEqual(len(app2.live.patch.connections), 1)
         self.assertEqual(app2.default_output("Digitakt").name, "Track 5")
 
     def test_recalled_tempo_is_not_saved_as_project_tempo(self):
@@ -190,7 +190,7 @@ class TestAppPersistence(_Fixture):
         app = make_app(project_repo=repo)
         add_cue(app, Cue(name="Fast", actions=[SetTempo(150)]))
         app.go()
-        self.assertEqual(app.live_bpm, 150.0)
+        self.assertEqual(app.live.bpm, 150.0)
         app.save_project()
         self.assertEqual(json.loads(self.path.read_text())["midi_clock"]["bpm"], 120.0)
         app.set_midi_bpm(99)  # Set by hand: the project tempo, saved right away
