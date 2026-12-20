@@ -4,16 +4,19 @@ from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.ui import icons
-from frangilive.ui.patcher.config import PatcherWidgetConfig
-from frangilive.ui.patcher.context_widget import PatcherContextWidget, WirePanel
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.graph.config import GraphCanvasConfig
+from frangilive.ui.graph.context_widget import GraphContextWidget, WirePanel
+from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
 
 
 class AudioWirePanel(WirePanel):
     """Selected audio wire: source and target ports, level, delete."""
 
-    def __init__(self, app: FrangiliveApp, canvas: PatcherWidget, parent: QWidget | None = None):
-        super().__init__(app, canvas, parent)
+    def __init__(self, app: FrangiliveApp, canvas: GraphCanvas, parent: QWidget | None = None):
+        super().__init__(canvas, parent)
+        self._app = app
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.source_label = QLabel()
@@ -41,8 +44,11 @@ class AudioWirePanel(WirePanel):
         layout.addWidget(self.delete_button)
         self._follow_canvas()
 
+    def selected_connection(self) -> AudioConnection | None:
+        return self._canvas.model.connection(self._canvas.selected_key)
+
     def sync(self) -> None:
-        connection = self._canvas.selected_connection()
+        connection = self.selected_connection()
         for control in (self.source_port_combo, self.target_port_combo, self.level_slider, self.delete_button):
             control.setEnabled(connection is not None)
         if connection is None:
@@ -68,7 +74,7 @@ class AudioWirePanel(WirePanel):
             self.level_slider.setValue(round(connection.level_db * 10))
 
     def _set_ports(self) -> None:
-        connection = self._canvas.selected_connection()
+        connection = self.selected_connection()
         if connection is None:
             return
         source = self.source_port_combo.currentText()
@@ -83,21 +89,21 @@ class AudioWirePanel(WirePanel):
             self._canvas.refresh()  # Puts the combos back
 
     def _set_level(self, value: int) -> None:
-        connection = self._canvas.selected_connection()
+        connection = self.selected_connection()
         if connection is None or not self._app.set_connection_level(connection, value / 10.0):
             self._canvas.refresh()  # Puts the slider back
 
     def _delete(self) -> None:
-        connection = self._canvas.selected_connection()
+        connection = self.selected_connection()
         if connection is not None:
-            self._canvas.disconnect_connection(connection)
+            self._canvas.disconnect(connection.key)
         else:
             self._canvas.refresh()
 
 
-class AudioContextWidget(PatcherContextWidget):
-    """Audio context: [ wire panel | patcher ]."""
+class AudioContextWidget(GraphContextWidget):
+    """Audio context: [ wire panel | patch canvas ]."""
 
-    def __init__(self, app: FrangiliveApp, config: PatcherWidgetConfig | None = None, parent: QWidget | None = None):
-        canvas = PatcherWidget(app=app, config=config)
+    def __init__(self, app: FrangiliveApp, config: GraphCanvasConfig | None = None, parent: QWidget | None = None):
+        canvas = GraphCanvas(AudioPatchModel(app), config=config)
         super().__init__(canvas, AudioWirePanel(app, canvas), parent)

@@ -7,12 +7,23 @@ from PySide6.QtWidgets import QApplication
 
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
+from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.graph.config import GraphCanvasConfig
+from frangilive.ui.graph.geometry import node_shape, trimmed_curved_path_between_shapes
+from frangilive.ui.graph.port_selector import PortSelectorDialog
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
-from frangilive.ui.patcher.config import PatcherWidgetConfig
-from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
-from frangilive.ui.patcher.port_selector import PortSelectorDialog
+from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
 from tests.app_fixtures import make_app
+
+edge = AudioPatchModel.edge
+
+
+def edges(connections):
+    return [edge(c) for c in connections]
+
+
+def selected_connection(canvas: GraphCanvas):
+    return canvas.model.connection(canvas.selected_key)
 
 
 class TestPatcherUI(unittest.TestCase):
@@ -24,7 +35,7 @@ class TestPatcherUI(unittest.TestCase):
     def setUp(self):
         self.mock_audio = MockAudioSystem()
         self.app = make_app(audio=self.mock_audio)
-        self.widget = PatcherWidget(app=self.app)
+        self.widget = GraphCanvas(AudioPatchModel(self.app))
         self.widget.resize(800, 600)
         self.panel = AudioWirePanel(self.app, self.widget)
 
@@ -40,16 +51,16 @@ class TestPatcherUI(unittest.TestCase):
                                          target.name, target.get_default_input().name))
         self.widget._calculate_node_rects()
         connection = self.app.live.patch.connections[0]
-        pos = self.widget._connection_path(connection).pointAtPercent(0.5)
+        pos = self.widget._connection_path(edge(connection)).pointAtPercent(0.5)
         self.widget._handle_press(pos)
-        self.assertEqual(self.widget.selected_connection(), connection)
+        self.assertEqual(selected_connection(self.widget), connection)
         self.assertIn(source.name, self.panel.source_label.text())
         self.assertIn(target.name, self.panel.target_label.text())
         self.assertEqual(self.panel.level_slider.maximum(), 60)
         self.panel.level_slider.setValue(60)
         self.assertEqual(self.app.live.patch.connections[0].level_db, 6.0)
         self.assertIsNot(self.app.live.patch.connections[0], connection)
-        self.assertEqual(self.widget.selected_connection(), self.app.live.patch.connections[0])
+        self.assertEqual(selected_connection(self.widget), self.app.live.patch.connections[0])
         self.panel.delete_button.click()
         self.assertEqual(self.app.live.patch.connections, ())
         self.assertFalse(self.panel.level_slider.isEnabled())
@@ -66,11 +77,11 @@ class TestPatcherUI(unittest.TestCase):
         self.assertLess(panel.geometry().right(), canvas.geometry().left())  # A side panel, not on the canvas
         canvas._calculate_node_rects()
         connection = self.app.live.patch.connections[0]
-        canvas._handle_press(canvas._connection_path(connection).pointAtPercent(0.5))
+        canvas._handle_press(canvas._connection_path(edge(connection)).pointAtPercent(0.5))
         for widget, pos in ((panel, QPoint(panel.width() // 2, panel.height() - 60)),
                             (panel.source_label, QPoint(5, 5))):
             QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=pos)
-            self.assertEqual(canvas.selected_connection(), connection)
+            self.assertEqual(selected_connection(canvas), connection)
         context.close()
 
     def test_repeated_wire_taps_cycle_ports_and_wrap(self):
@@ -84,22 +95,22 @@ class TestPatcherUI(unittest.TestCase):
             self.assertTrue(self.app.connect(source.name, port.name, target.name, "in"))
         self.widget._calculate_node_rects()
         connections = self.app.live.patch.connections
-        pos = self.widget._connection_path(connections[0]).pointAtPercent(0.5)
+        pos = self.widget._connection_path(edge(connections[0])).pointAtPercent(0.5)
         for connection in [*connections, connections[0]]:
             self.widget._handle_press(pos)
             self.widget._handle_release(pos)
-            self.assertEqual(self.widget._selected_key, self.widget._connection_key(connection))
+            self.assertEqual(self.widget._selected_key, connection.key)
             self.assertEqual(self.panel.source_port_combo.currentText(), connection.source_port.name)
         self.widget._handle_press(QPointF(0, 0))
         self.assertIsNone(self.widget._selected_key)
         self.widget._handle_press(pos)
-        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[0]))
+        self.assertEqual(self.widget._selected_key, connections[0].key)
         event = QMouseEvent(QEvent.MouseButtonDblClick, pos, pos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
         self.widget.mouseDoubleClickEvent(event)
-        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[1]))
+        self.assertEqual(self.widget._selected_key, connections[1].key)
         self.panel._delete()
         self.widget._handle_press(pos)
-        self.assertEqual(self.widget._selected_key, self.widget._connection_key(connections[0]))
+        self.assertEqual(self.widget._selected_key, connections[0].key)
 
     def test_wire_inspector_tracks_external_patch_replacement(self):
         source = self.app.device_library.get_device("Digitakt")
@@ -154,7 +165,7 @@ class TestPatcherUI(unittest.TestCase):
         self.panel.source_port_combo.setCurrentText("out2")
         self.panel.target_port_combo.setCurrentText("in2")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
-        self.assertEqual(self.widget.selected_connection().level_db, -7.0)
+        self.assertEqual(selected_connection(self.widget).level_db, -7.0)
         self.assertTrue(self.app.connect(source.name, "out1", target.name, "in2"))
         self.panel.source_port_combo.setCurrentText("out1")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
@@ -166,7 +177,7 @@ class TestPatcherUI(unittest.TestCase):
             self.panel.target_port_combo.setCurrentText("in1")
         self.assertEqual(self.widget._selected_key, (source.name, "out2", target.name, "in2"))
         self.assertEqual(self.panel.target_port_combo.currentText(), "in2")
-        self.assertEqual(self.widget.selected_connection().level_db, -7.0)
+        self.assertEqual(selected_connection(self.widget).level_db, -7.0)
 
     def test_circular_layout_generation(self):
         rects = self.widget._calculate_node_rects()
@@ -204,18 +215,18 @@ class TestPatcherUI(unittest.TestCase):
         # 1. Press on Digitakt
         press_pos = digitakt_rect.center()
         self.widget._handle_press(press_pos)
-        self.assertEqual(self.widget._press_device, digitakt)
+        self.assertEqual(self.widget._press_node, digitakt.name)
 
         # 2. Move to exceed drag threshold
         drag_pos = QPointF(press_pos.x() + 20, press_pos.y() + 20)
         self.widget._handle_move(drag_pos)
         self.assertTrue(self.widget._is_dragging)
-        self.assertEqual(self.widget._drag_source_device, digitakt)
+        self.assertEqual(self.widget._drag_source, digitakt.name)
         self.assertEqual(self.widget._drag_source_port, digitakt.get_default_output().name)
 
         # 3. Move over Main LR
         self.widget._handle_move(main_lr_rect.center())
-        self.assertEqual(self.widget._hover_target_device, main_lr)
+        self.assertEqual(self.widget._hover_target, main_lr.name)
 
         # 4. Release on Main LR
         self.widget._handle_release(main_lr_rect.center())
@@ -226,25 +237,24 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(connections), 1)
         self.assertEqual(connections[0].source_port.name, digitakt.get_default_output().name)
         self.assertEqual(connections[0].target_port.name, main_lr.get_default_input().name)
-        self.assertEqual(self.widget.selected_connection(), connections[0])
+        self.assertEqual(selected_connection(self.widget), connections[0])
         self.assertEqual(self.panel.source_port_combo.currentText(), connections[0].source_port.name)
         self.assertTrue(self.panel.level_slider.isEnabled())
 
     def test_configurable_timer_intervals(self):
         # Default intervals
-        widget_default = PatcherWidget(app=self.app)
+        widget_default = GraphCanvas(AudioPatchModel(self.app))
         self.assertEqual(widget_default.long_press_interval, 400)
         self.assertEqual(widget_default.hover_long_press_interval, 500)
         self.assertEqual(widget_default.config.long_press_interval, 400)
         self.assertEqual(widget_default.config.hover_long_press_interval, 500)
 
-        # Configured via PatcherWidgetConfig in constructor
-        custom_config = PatcherWidgetConfig(
+        # Configured via GraphCanvasConfig in constructor
+        custom_config = GraphCanvasConfig(
             long_press_interval=250,
             hover_long_press_interval=350,
         )
-        widget_custom = PatcherWidget(
-            app=self.app,
+        widget_custom = GraphCanvas(AudioPatchModel(self.app),
             config=custom_config,
         )
         self.assertEqual(widget_custom.long_press_interval, 250)
@@ -262,12 +272,12 @@ class TestPatcherUI(unittest.TestCase):
 
 
     def test_custom_widget_config_layout_and_painting(self):
-        custom_config = PatcherWidgetConfig(
+        custom_config = GraphCanvasConfig(
             node_width=160.0,
             node_height=60.0,
             background_color="#101010",
         )
-        widget = PatcherWidget(app=self.app, config=custom_config)
+        widget = GraphCanvas(AudioPatchModel(self.app), config=custom_config)
         widget.resize(800, 600)
 
         rects = widget._calculate_node_rects()
@@ -293,10 +303,10 @@ class TestPatcherUI(unittest.TestCase):
         self.widget._handle_press(press_pos)
 
         # Simulate start device long press timeout
-        self.widget._press_device = digitakt
+        self.widget._press_node = digitakt.name
 
         # Select "Track 3" for dragging without changing default output
-        self.widget._drag_source_device = digitakt
+        self.widget._drag_source = digitakt.name
         self.widget._drag_source_port = "Track 3"
         self.widget._is_dragging = True
 
@@ -328,12 +338,12 @@ class TestPatcherUI(unittest.TestCase):
 
         # Start drag
         self.widget._is_dragging = True
-        self.widget._drag_source_device = digitakt
+        self.widget._drag_source = digitakt.name
         self.widget._drag_source_port = "Track 1"
-        self.widget._hover_target_device = time_factor
+        self.widget._hover_target = time_factor.name
 
         # Connect with selected target port "Main L"
-        self.widget._connect_devices(digitakt, "Track 1", time_factor, "Main L")
+        self.widget._connect_nodes(digitakt.name, "Track 1", time_factor.name, "Main L")
 
         conns = self.app.live.patch.between("Digitakt", "Time Factor")
         self.assertEqual(len(conns), 1)
@@ -351,7 +361,7 @@ class TestPatcherUI(unittest.TestCase):
 
         # Disconnect
         conn = self.app.live.patch.connections[0]
-        self.widget.disconnect_connection(conn)
+        self.widget.disconnect(conn.key)
         self.assertEqual(len(self.app.live.patch.connections), 0)
 
     def test_paint_event_rendering(self):
@@ -390,43 +400,43 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_explicit_default_port_selection_still_customizes_default_port(self):
         digitakt = self.app.device_library.get_device("Digitakt")
-        self.assertEqual(self.widget._default_output(digitakt).name, "Main LR")
+        self.assertEqual(self.widget.model.default_output(digitakt.name), "Main LR")
 
         # Explicitly change default port: saved in the project, the rig is not changed
         self.assertTrue(self.app.set_default_output("Digitakt", "Track 5"))
-        self.assertEqual(self.widget._default_output(digitakt).name, "Track 5")
+        self.assertEqual(self.widget.model.default_output(digitakt.name), "Track 5")
         self.assertEqual(digitakt.get_default_output().name, "Main LR")
 
     def test_cancel_port_selection_cancels_drag_altogether(self):
         digitakt = self.app.device_library.get_device("Digitakt")
-        self.widget._press_device = digitakt
+        self.widget._press_node = digitakt.name
         self.widget._is_dragging = True
-        self.widget._drag_source_device = digitakt
+        self.widget._drag_source = digitakt.name
         self.widget._drag_source_port = "Main LR"
 
         # Explicitly cancel drag
         self.widget._cancel_drag()
         self.assertFalse(self.widget._is_dragging)
-        self.assertIsNone(self.widget._drag_source_device)
+        self.assertIsNone(self.widget._drag_source)
         self.assertIsNone(self.widget._drag_source_port)
-        self.assertIsNone(self.widget._hover_target_device)
-        self.assertIsNone(self.widget._press_device)
+        self.assertIsNone(self.widget._hover_target)
+        self.assertIsNone(self.widget._press_node)
 
     def test_escape_key_cancels_drag(self):
         from PySide6.QtCore import QEvent
         from PySide6.QtGui import QKeyEvent
 
         digitakt = self.app.device_library.get_device("Digitakt")
-        self.widget._press_device = digitakt
+        self.widget._press_node = digitakt.name
         self.widget._is_dragging = True
-        self.widget._drag_source_device = digitakt
+        self.widget._drag_source = digitakt.name
         self.widget._drag_source_port = "Main LR"
 
         escape_event = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
         self.widget.keyPressEvent(escape_event)
 
         self.assertFalse(self.widget._is_dragging)
-        self.assertIsNone(self.widget._drag_source_device)
+        self.assertIsNone(self.widget._drag_source)
 
     def test_wire_labels_on_multi_port_devices(self):
         # Connect Digitakt (multiple outputs) to Main LR (single input)
@@ -448,7 +458,7 @@ class TestPatcherUI(unittest.TestCase):
         self.assertFalse(has_mic_multi)
 
     def test_custom_config_port_selector_dialog(self):
-        custom_config = PatcherWidgetConfig(
+        custom_config = GraphCanvasConfig(
             port_selector_max_rows=2,
             port_selector_base_col_width=200,
             port_selector_min_width=400,
@@ -464,8 +474,8 @@ class TestPatcherUI(unittest.TestCase):
         self.assertGreaterEqual(dialog.minimumWidth(), 400)
 
     def test_custom_drag_threshold(self):
-        custom_config = PatcherWidgetConfig(drag_threshold=50.0)
-        widget = PatcherWidget(app=self.app, config=custom_config)
+        custom_config = GraphCanvasConfig(drag_threshold=50.0)
+        widget = GraphCanvas(AudioPatchModel(self.app), config=custom_config)
         widget.resize(800, 600)
 
         rects = widget._calculate_node_rects()
@@ -484,7 +494,7 @@ class TestPatcherUI(unittest.TestCase):
     def test_wires_curvature_always_bends_towards_center(self):
         import math
 
-        from frangilive.ui.patcher.geometry import path_midpoint
+        from frangilive.ui.graph.geometry import path_midpoint
 
         widget_center = QPointF(self.widget.width() / 2.0, self.widget.height() / 2.0)
         rects = self.widget._calculate_node_rects()
@@ -499,7 +509,7 @@ class TestPatcherUI(unittest.TestCase):
         mid_cw_y = (src_cw.y() + tgt_cw.y()) / 2.0
         dist_straight_cw = math.hypot(mid_cw_x - widget_center.x(), mid_cw_y - widget_center.y())
 
-        curved_path_cw = self.widget._connection_path(conn_cw)
+        curved_path_cw = self.widget._connection_path(edge(conn_cw))
         self.assertFalse(curved_path_cw.isEmpty())
         curve_mid_cw = path_midpoint(curved_path_cw)
         dist_curve_cw = math.hypot(curve_mid_cw.x() - widget_center.x(), curve_mid_cw.y() - widget_center.y())
@@ -517,7 +527,7 @@ class TestPatcherUI(unittest.TestCase):
         mid_ccw_y = (src_ccw.y() + tgt_ccw.y()) / 2.0
         dist_straight_ccw = math.hypot(mid_ccw_x - widget_center.x(), mid_ccw_y - widget_center.y())
 
-        curved_path_ccw = self.widget._connection_path(conn_ccw)
+        curved_path_ccw = self.widget._connection_path(edge(conn_ccw))
         self.assertFalse(curved_path_ccw.isEmpty())
         curve_mid_ccw = path_midpoint(curved_path_ccw)
         dist_curve_ccw = math.hypot(curve_mid_ccw.x() - widget_center.x(), curve_mid_ccw.y() - widget_center.y())
@@ -528,7 +538,7 @@ class TestPatcherUI(unittest.TestCase):
     def test_wire_control_point_geometry(self):
         import math
 
-        from frangilive.ui.patcher.geometry import wire_control_point
+        from frangilive.ui.graph.geometry import wire_control_point
 
         center = QPointF(200.0, 200.0)
         top = QPointF(200.0, 100.0)    # 12 o'clock
@@ -561,8 +571,8 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(conns), 2)
 
         self.widget._calculate_node_rects()
-        path1 = self.widget._connection_path(conns[0], offset_idx=0)
-        path2 = self.widget._connection_path(conns[1], offset_idx=1)
+        path1 = self.widget._connection_path(edge(conns[0]), offset_idx=0)
+        path2 = self.widget._connection_path(edge(conns[1]), offset_idx=1)
 
         self.assertFalse(path1.isEmpty())
         self.assertFalse(path2.isEmpty())
@@ -570,7 +580,7 @@ class TestPatcherUI(unittest.TestCase):
         self.assertNotEqual(path1.pointAtPercent(0.5), path2.pointAtPercent(0.5))
 
     def test_labels_placement_no_overlap_multiple_connections(self):
-        from frangilive.ui.patcher.geometry import find_non_overlapping_label_rect
+        from frangilive.ui.graph.geometry import find_non_overlapping_label_rect
 
         # Connect 3 wires between Digitakt and Main LR
         self.app.connect("Digitakt", "Track 1", "Main LR", "Main LR")
@@ -582,7 +592,7 @@ class TestPatcherUI(unittest.TestCase):
 
         placed_rects = []
         for i, conn in enumerate(conns):
-            path = self.widget._connection_path(conn, offset_idx=i)
+            path = self.widget._connection_path(edge(conn), offset_idx=i)
             rect = find_non_overlapping_label_rect(
                 path=path,
                 badge_width=80.0,
@@ -600,7 +610,7 @@ class TestPatcherUI(unittest.TestCase):
             placed_rects.append(rect)
 
     def test_labels_placement_crossing_connections_no_overlap(self):
-        from frangilive.ui.patcher.geometry import find_non_overlapping_label_rect
+        from frangilive.ui.graph.geometry import find_non_overlapping_label_rect
 
         # Connect crossing paths: Digitakt -> Main LR and Microphone -> MF-101
         digitakt = self.app.device_library.get_device("Digitakt")
@@ -615,8 +625,8 @@ class TestPatcherUI(unittest.TestCase):
         conn2 = self.app.live.patch.connections[1]
 
         self.widget._calculate_node_rects()
-        path1 = self.widget._connection_path(conn1)
-        path2 = self.widget._connection_path(conn2)
+        path1 = self.widget._connection_path(edge(conn1))
+        path2 = self.widget._connection_path(edge(conn2))
 
         placed_rects = []
         rect1 = find_non_overlapping_label_rect(
@@ -656,33 +666,33 @@ class TestPatcherUI(unittest.TestCase):
         # 2. Hover over Main LR (target device with inputs)
         hover_pos1 = main_lr_rect.center()
         self.widget._handle_move(hover_pos1)
-        self.assertEqual(self.widget._hover_target_device, main_lr)
+        self.assertEqual(self.widget._hover_target, main_lr.name)
         self.assertTrue(self.widget._hover_long_press_timer.isActive())
 
         # 3. Moving within Main LR resets the timer so it only counts if stationary
         hover_pos2 = QPointF(hover_pos1.x() + 5, hover_pos1.y() + 5)
         self.widget._handle_move(hover_pos2)
-        self.assertEqual(self.widget._hover_target_device, main_lr)
+        self.assertEqual(self.widget._hover_target, main_lr.name)
         self.assertTrue(self.widget._hover_long_press_timer.isActive())
 
         # 4. Moving off target stops timer
         off_pos = QPointF(0, 0)
         self.widget._handle_move(off_pos)
-        self.assertIsNone(self.widget._hover_target_device)
+        self.assertIsNone(self.widget._hover_target)
         self.assertFalse(self.widget._hover_long_press_timer.isActive())
 
     def test_start_device_long_press_single_output_bypasses_dialog(self):
         mic = self.app.device_library.get_device("Microphone")
         self.assertEqual(len(mic.outputs), 1)
 
-        self.widget._press_device = mic
+        self.widget._press_node = mic.name
         self.widget._press_pos = QPointF(100, 100)
 
         # Trigger long press
-        self.widget._on_start_device_long_press()
+        self.widget._on_source_long_press()
 
         self.assertTrue(self.widget._is_dragging)
-        self.assertEqual(self.widget._drag_source_device, mic)
+        self.assertEqual(self.widget._drag_source, mic.name)
         self.assertEqual(self.widget._drag_source_port, "Out")
         self.assertEqual(self.widget._current_drag_pos, QPointF(100, 100))
 
@@ -692,9 +702,9 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(mf101.inputs), 1)
 
         self.widget._is_dragging = True
-        self.widget._drag_source_device = mic
+        self.widget._drag_source = mic.name
         self.widget._drag_source_port = "Out"
-        self.widget._hover_target_device = mf101
+        self.widget._hover_target = mf101.name
 
         # Trigger hover long press
         self.widget._on_hover_long_press()
@@ -705,23 +715,23 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(conns), 1)
         self.assertEqual(conns[0].source_port.name, "Out")
         self.assertEqual(conns[0].target_port.name, "Main L")
-        self.assertEqual(self.widget.selected_connection(), conns[0])
+        self.assertEqual(selected_connection(self.widget), conns[0])
 
     def test_failed_connection_preserves_selection(self):
         source = self.app.device_library.get_device("Digitakt")
         target = self.app.device_library.get_device("Main LR")
-        self.widget._connect_devices(source, "Track 1", target, "Main LR")
-        selected = self.widget.selected_connection()
-        self.widget._connect_devices(source, "Track 2", target, "Main LR")
-        self.widget._connect_devices(source, "Track 1", target, "Main LR")
-        self.assertEqual(self.widget.selected_connection(), self.app.live.patch.connections[1])
-        self.assertNotEqual(self.widget.selected_connection(), selected)
+        self.widget._connect_nodes(source.name, "Track 1", target.name, "Main LR")
+        selected = selected_connection(self.widget)
+        self.widget._connect_nodes(source.name, "Track 2", target.name, "Main LR")
+        self.widget._connect_nodes(source.name, "Track 1", target.name, "Main LR")
+        self.assertEqual(selected_connection(self.widget), self.app.live.patch.connections[1])
+        self.assertNotEqual(selected_connection(self.widget), selected)
 
     def test_select_default_port_single_port_bypasses_dialog(self):
         mic = self.app.device_library.get_device("Microphone")
         self.assertEqual(len(mic.outputs), 1)
         # Calling _select_default_port with single output doesn't block or prompt
-        self.widget._select_default_port(mic, is_output=True)
+        self.widget._select_default_port(mic.name, is_output=True)
         self.assertEqual(mic.get_default_output().name, "Out")
 
     def test_drag_hover_target_with_no_inputs_is_highlighted_as_invalid(self):
@@ -741,8 +751,8 @@ class TestPatcherUI(unittest.TestCase):
 
         # Hover over Digitakt
         self.widget._handle_move(digitakt_rect.center())
-        self.assertIsNone(self.widget._hover_target_device)
-        self.assertEqual(self.widget._hover_invalid_target_device, digitakt)
+        self.assertIsNone(self.widget._hover_target)
+        self.assertEqual(self.widget._hover_invalid_target, digitakt.name)
         self.assertFalse(self.widget._hover_long_press_timer.isActive())
 
         # Render during invalid hover
@@ -774,8 +784,8 @@ class TestPatcherUI(unittest.TestCase):
 
         # Hover over MF-101 (would create cycle: MF-101 -> MuRF -> MF-101)
         self.widget._handle_move(mf101_rect.center())
-        self.assertIsNone(self.widget._hover_target_device)
-        self.assertEqual(self.widget._hover_invalid_target_device, mf101)
+        self.assertIsNone(self.widget._hover_target)
+        self.assertEqual(self.widget._hover_invalid_target, mf101.name)
         self.assertFalse(self.widget._hover_long_press_timer.isActive())
 
         # Release on MF-101 should not connect and should maintain acyclic graph
@@ -799,8 +809,8 @@ class TestPatcherUI(unittest.TestCase):
 
         # Hover over MuRF
         self.widget._handle_move(murf_rect.center())
-        self.assertEqual(self.widget._hover_target_device, murf)
-        self.assertIsNone(self.widget._hover_invalid_target_device)
+        self.assertEqual(self.widget._hover_target, murf.name)
+        self.assertIsNone(self.widget._hover_invalid_target)
         self.assertTrue(self.widget._hover_long_press_timer.isActive())
 
         # Release connects
@@ -808,12 +818,12 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(len(self.app.live.patch.connections), 1)
 
     def test_custom_invalid_hover_colors_config(self):
-        custom_config = PatcherWidgetConfig(
+        custom_config = GraphCanvasConfig(
             node_invalid_hover_border_color="#FF0000",
             node_invalid_hover_background_color="#330000",
             drag_invalid_hover_cable_color="#FF0000",
         )
-        widget = PatcherWidget(app=self.app, config=custom_config)
+        widget = GraphCanvas(AudioPatchModel(self.app), config=custom_config)
         self.assertEqual(widget.config.node_invalid_hover_border_color, "#FF0000")
         self.assertEqual(widget.config.node_invalid_hover_background_color, "#330000")
         self.assertEqual(widget.config.drag_invalid_hover_cable_color, "#FF0000")
@@ -828,58 +838,60 @@ class TestPatcherUI(unittest.TestCase):
         self.app.connect("Digitakt", "Track 3", "Time Factor", "Main L")
         self.app.connect("Digitakt", "Track 4", "Time Factor", "Main L")
         conns_range = self.app.live.patch.between("Digitakt", "Time Factor")
-        label_range = self.widget._format_aggregated_connection_label(conns_range)
+        label_range = self.widget._format_aggregated_connection_label(edges(conns_range))
         self.assertEqual(label_range, "Tracks 2–4 →")
 
         # 2. Non-contiguous tracks from multi-output device to single-input target (omits single target input)
         self.app.connect("Digitakt", "Track 1", "Main LR", "Main LR")
         self.app.connect("Digitakt", "Track 3", "Main LR", "Main LR")
         conns_noncontig = self.app.live.patch.between("Digitakt", "Main LR")
-        label_noncontig = self.widget._format_aggregated_connection_label(conns_noncontig)
+        label_noncontig = self.widget._format_aggregated_connection_label(edges(conns_noncontig))
         self.assertEqual(label_noncontig, "Tracks 1, 3 →")
 
         # 3. Single connection cases:
         # 3a. Multi-output -> Single-input: omits target port
         conn_dt_mlr = [conns_noncontig[0]]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_dt_mlr), "Track 1 →")
+        self.assertEqual(self.widget._format_aggregated_connection_label(edges(conn_dt_mlr)), "Track 1 →")
 
         # 3b. Single-output -> Single-input: omits both ports (empty label)
         self.app.connect("Microphone", "Out", "Main LR", "Main LR")
         conn_mic = self.app.live.patch.between("Microphone", "Main LR")
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_mic), "")
+        self.assertEqual(self.widget._format_aggregated_connection_label(edges(conn_mic)), "")
 
         # 3c. Single-output -> Multi-input: omits source port
         inst_single_src = Device(name="DevSingle", outputs=[AudioPort(name="Out", left="s1")])
         inst_multi_tgt = Device(name="DevMultiTgt", inputs=[AudioPort(name="In1", left="t1"), AudioPort(name="In2", left="t2")])
+        self.add_devices(inst_single_src, inst_multi_tgt)
         conn_single_to_multi = [AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_tgt, inst_multi_tgt.inputs[1])]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_single_to_multi), "→ In2")
+        self.assertEqual(self.widget._format_aggregated_connection_label(edges(conn_single_to_multi)), "→ In2")
 
         # 3d. Multi-output -> Multi-input: includes both ports
         inst_a = Device(name="DevA", outputs=[AudioPort(name="OutA", left="a1"), AudioPort(name="OutB", left="a2")])
         inst_b = Device(name="DevB", inputs=[AudioPort(name="InX", left="b1"), AudioPort(name="InY", left="b2")])
+        self.add_devices(inst_a, inst_b)
         conn_multi_to_multi = [AudioConnection(inst_a, inst_a.outputs[1], inst_b, inst_b.inputs[1])]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_multi_to_multi), "OutB → InY")
+        self.assertEqual(self.widget._format_aggregated_connection_label(edges(conn_multi_to_multi)), "OutB → InY")
 
         # 3e. A single connection between default ports needs no label, even between multi-port devices
-        self.add_devices(inst_a, inst_b)
         conn_defaults = [AudioConnection(inst_a, inst_a.outputs[0], inst_b, inst_b.inputs[0])]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_defaults), "")
+        self.assertEqual(self.widget._format_aggregated_connection_label(edges(conn_defaults)), "")
 
         # 4. Multiline formatting for multiple discrete connections without common pattern between multi-port devices
         conns_multiline = [
             AudioConnection(inst_a, inst_a.outputs[0], inst_b, inst_b.inputs[0]),
             AudioConnection(inst_a, inst_a.outputs[1], inst_b, inst_b.inputs[1]),
         ]
-        label_multiline = self.widget._format_aggregated_connection_label(conns_multiline)
+        label_multiline = self.widget._format_aggregated_connection_label(edges(conns_multiline))
         self.assertEqual(label_multiline, "OutA → InX\nOutB → InY")
 
         # 5. Multi-output to multi-input with aggregated target
         inst_multi_in = Device(name="Mixer", inputs=[AudioPort(name="Input 1", left="m1"), AudioPort(name="Input 2", left="m2")])
+        self.add_devices(inst_multi_in)
         conns_single_to_multi_bundle = [
             AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_in, inst_multi_in.inputs[0]),
             AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_in, inst_multi_in.inputs[1]),
         ]
-        label_single_to_multi = self.widget._format_aggregated_connection_label(conns_single_to_multi_bundle)
+        label_single_to_multi = self.widget._format_aggregated_connection_label(edges(conns_single_to_multi_bundle))
         self.assertEqual(label_single_to_multi, "→ Inputs 1–2")
 
         # 6. Fallback cable count for large arbitrary bundles
@@ -887,7 +899,7 @@ class TestPatcherUI(unittest.TestCase):
             AudioConnection(inst_a, AudioPort(f"PortA{i}", left=f"a{i}"), inst_b, AudioPort(f"PortB{i}", left=f"b{i}"))
             for i in [1, 5, 9, 14]
         ]
-        label_large = self.widget._format_aggregated_connection_label(conns_large)
+        label_large = self.widget._format_aggregated_connection_label(edges(conns_large))
         self.assertEqual(label_large, "4 Cables")
 
     def test_rendering_bundled_connections_into_single_badge(self):
@@ -902,12 +914,12 @@ class TestPatcherUI(unittest.TestCase):
         self.assertFalse(image.isNull())
 
     def test_geometry_default_t_anchor_placement(self):
-        from frangilive.ui.patcher.geometry import find_non_overlapping_label_rect
+        from frangilive.ui.graph.geometry import find_non_overlapping_label_rect
 
         self.app.connect("Digitakt", "Track 1", "Main LR", "Main LR")
         conn = self.app.live.patch.connections[0]
         self.widget._calculate_node_rects()
-        path = self.widget._connection_path(conn)
+        path = self.widget._connection_path(edge(conn))
 
         rect = find_non_overlapping_label_rect(
             path=path,

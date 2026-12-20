@@ -5,21 +5,22 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
+from pyside6helpers import icons as library_icons
 
-from frangilive.ui.metrics import CANVAS_RADIUS
-from frangilive.ui.patcher.geometry import (
+from frangilive.ui.graph.geometry import (
     MIN_CABLE_LENGTH,
     find_non_overlapping_label_rect,
     node_shape,
     path_end_tangent_angle,
 )
+from frangilive.ui.metrics import CANVAS_RADIUS
 
 if TYPE_CHECKING:
-    from frangilive.patcher.domain.audio_connection import AudioConnection
+    from frangilive.ui.graph.model import GraphEdge, GraphNode
 
 
-class PatcherPainterMixin:
-    """Painting and rendering behavior for PatcherWidget."""
+class GraphPainterMixin:
+    """Painting for GraphCanvas."""
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -35,50 +36,46 @@ class PatcherPainterMixin:
         node_rects = self._calculate_node_rects()
 
         self._draw_background_circle(painter)
-        self._draw_device_nodes(painter, node_rects)
+        self._draw_nodes(painter, node_rects)
 
         self._draw_connection_arrows(painter, node_rects)
 
-        if self._is_dragging and self._drag_source_device:
+        if self._is_dragging and self._drag_source:
             self._draw_drag_arrow(painter, node_rects)
 
         painter.end()
 
     def _draw_background_circle(self, painter: QPainter):
-        center_x = self._canvas_center().x()
-        center_y = self.height() / 2.0
-        margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
-        radius = max(self._config.min_layout_radius, min(self.width(), self.height()) / 2.0 - margin)
+        center = self._canvas_center()
+        radius = self._ring_radius()
 
         pen = QPen(QColor(*self._config.background_circle_color))
         pen.setWidth(self._config.background_circle_width)
         pen.setStyle(Qt.DashLine)
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
-        painter.drawEllipse(QPointF(center_x, center_y), radius, radius)
+        painter.drawEllipse(center, radius, radius)
 
-    def _format_aggregated_connection_label(self, connections: list["AudioConnection"]) -> str:
+    def _format_aggregated_connection_label(self, connections: list["GraphEdge"]) -> str:
         """
-        Formats a combined badge label for connections between the same pair of devices.
+        Formats a combined badge label for the edges between the same pair of nodes.
         Aggregates track/port ranges (e.g., 'Tracks 2–4') or multiline/cable count.
-        Omits port names when a device only has one port of that kind (input or output).
+        Omits port names when a node only has one port of that kind (input or output).
         """
         if not connections:
             return ""
 
-        source_device = connections[0].source_device
-        target_device = connections[0].target_device
+        model = self._model
+        source, target = connections[0].source, connections[0].target
 
         # If there's only one connection, and it's a default->default connection, skip the label
         if len(connections) == 1:
             c = connections[0]
-            is_src_default = c.source_port == self._default_output(c.source_device)
-            is_tgt_default = c.target_port == self._default_input(c.target_device)
-            if is_src_default and is_tgt_default:
+            if c.source_port == model.default_output(c.source) and c.target_port == model.default_input(c.target):
                 return ""
 
-        src_has_multiple = len(self._outputs(source_device)) > 1
-        tgt_has_multiple = len(self._inputs(target_device)) > 1
+        src_has_multiple = len(model.outputs(source)) > 1
+        tgt_has_multiple = len(model.inputs(target)) > 1
 
         if not src_has_multiple and not tgt_has_multiple:
             return "" if len(connections) == 1 else f"{len(connections)} Cables"
@@ -86,14 +83,14 @@ class PatcherPainterMixin:
         if len(connections) == 1:
             conn = connections[0]
             if src_has_multiple and tgt_has_multiple:
-                return f"{conn.source_port.name} → {conn.target_port.name}"
+                return f"{conn.source_port} → {conn.target_port}"
             elif src_has_multiple:
-                return f"{conn.source_port.name} →"
+                return f"{conn.source_port} →"
             else:
-                return f"→ {conn.target_port.name}"
+                return f"→ {conn.target_port}"
 
-        src_ports = [c.source_port.name for c in connections]
-        tgt_ports = [c.target_port.name for c in connections]
+        src_ports = [c.source_port for c in connections]
+        tgt_ports = [c.target_port for c in connections]
 
         def _summarize_ports(ports: list[str]) -> str:
             if not ports:
@@ -157,14 +154,14 @@ class PatcherPainterMixin:
             if ("," not in src_summary or len(src_ports) <= 2) or "–" in src_summary or "/" in src_summary:
                 return f"{src_summary} →"
             if len(connections) <= 3:
-                return "\n".join(f"{c.source_port.name} →" for c in connections)
+                return "\n".join(f"{c.source_port} →" for c in connections)
             return f"{len(connections)} Cables"
 
         if not src_has_multiple and tgt_has_multiple:
             if ("," not in tgt_summary or len(tgt_ports) <= 2) or "–" in tgt_summary or "/" in tgt_summary:
                 return f"→ {tgt_summary}"
             if len(connections) <= 3:
-                return "\n".join(f"→ {c.target_port.name}" for c in connections)
+                return "\n".join(f"→ {c.target_port}" for c in connections)
             return f"{len(connections)} Cables"
 
         if all(tp == tgt_ports[0] for tp in tgt_ports):
@@ -178,16 +175,16 @@ class PatcherPainterMixin:
             return f"{src_summary} → {tgt_summary}"
 
         if len(connections) <= 3:
-            return "\n".join(f"{c.source_port.name} → {c.target_port.name}" for c in connections)
+            return "\n".join(f"{c.source_port} → {c.target_port}" for c in connections)
 
         return f"{len(connections)} Cables"
 
     def _draw_connection_arrows(self, painter: QPainter, node_rects: dict[str, QRectF]):
-        """Draws directed arrows for all active connections in patcher."""
-        pair_connections: dict[tuple[str, str], list[AudioConnection]] = {}
-        for conn in self._patcher.connections:
-            src_name = conn.source_device.name
-            tgt_name = conn.target_device.name
+        """Draws directed arrows for the model's edges."""
+        pair_connections: dict[tuple[str, str], list[GraphEdge]] = {}
+        for conn in self._model.edges():
+            src_name = conn.source
+            tgt_name = conn.target
             if src_name not in node_rects or tgt_name not in node_rects:
                 continue
             # Use undirected pair to group connections that would otherwise overlap
@@ -225,7 +222,7 @@ class PatcherPainterMixin:
                 continue
 
             for item in cable_items:
-                selected = self._connection_key(item["conn"]) == self._selected_key
+                selected = item["conn"].key == self._selected_key
                 self._draw_arrow(
                     painter,
                     path=item["path"],
@@ -276,9 +273,9 @@ class PatcherPainterMixin:
         if drag_path.isEmpty():
             return
 
-        if getattr(self, "_hover_invalid_target_device", None):
+        if self._hover_invalid_target:
             drag_color = QColor(self._config.drag_invalid_hover_cable_color)
-        elif self._hover_target_device:
+        elif self._hover_target:
             drag_color = QColor(self._config.drag_hover_cable_color)
         else:
             drag_color = QColor(self._config.drag_cable_color)
@@ -393,26 +390,21 @@ class PatcherPainterMixin:
         painter.setPen(QColor(self._config.wire_label_text_color))
         painter.drawText(badge_rect, Qt.AlignCenter, label)
 
-    def _draw_device_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):
-        """Draws each device node with title, icon, and status highlights."""
-        for device in self._device_library.devices:
-            rect = node_rects.get(device.name)
+    def _draw_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):
+        """Draws each node, in the model's order (centre nodes last: on top)."""
+        for node in self._model.nodes():
+            rect = node_rects.get(node.key)
             if rect:
-                self._draw_device_node(painter, device, rect)
+                self._draw_node(painter, node, rect)
 
-    def _draw_device_node(self, painter: QPainter, device, rect: QRectF):
-        """Draws one device node with title, icon, and status highlights."""
-        is_pressed = self._press_device == device and not self._is_dragging
-        is_drag_source = self._is_dragging and self._drag_source_device == device
-        is_hover_target = self._is_dragging and self._hover_target_device == device
-        is_invalid_hover_target = (
-            self._is_dragging
-            and getattr(self, "_hover_invalid_target_device", None) == device
-        )
-        has_connections = any(
-            c.source_device == device or c.target_device == device
-            for c in self._patcher.connections
-        )
+    def _draw_node(self, painter: QPainter, node: "GraphNode", rect: QRectF):
+        """Draws one node: label, icon or caption, and status highlights."""
+        key = node.key
+        is_pressed = self._press_node == key and not self._is_dragging
+        is_drag_source = self._is_dragging and self._drag_source == key
+        is_hover_target = self._is_dragging and self._hover_target == key
+        is_invalid_hover_target = self._is_dragging and self._hover_invalid_target == key
+        has_connections = bool(self._edges_involving(key))
 
         bg_color = QColor(self._config.node_background_color)
         border_color = QColor(self._config.node_border_color)
@@ -438,7 +430,7 @@ class PatcherPainterMixin:
             border_color = QColor(self._config.node_connected_border_color)
             border_width = self._config.node_connected_border_width
 
-        painter.setOpacity(1.0 if self._is_device_enabled(device) else self._config.node_disabled_opacity)
+        painter.setOpacity(1.0 if node.enabled else self._config.node_disabled_opacity)
         painter.setPen(QPen(border_color, border_width))
         painter.setBrush(QBrush(bg_color))
         painter.drawPath(node_shape(rect))
@@ -455,14 +447,14 @@ class PatcherPainterMixin:
         font.setPointSize(self._config.node_name_font_size)
         painter.setFont(font)
 
-        icon = self._icons.get(device.name)
+        icon = self._icons.get(key)
         name_rect = QRectF(
             rect.x() + self._config.node_name_rect_x_padding,
             rect.y() + self._config.node_name_rect_y_padding,
             rect.width() - (2 * self._config.node_name_rect_x_padding),
             self._config.node_name_rect_height,
         )
-        painter.drawText(name_rect, Qt.AlignCenter, device.name)
+        painter.drawText(name_rect, Qt.AlignCenter, node.label)
 
         if icon:
             icon_size = self._config.node_icon_size * self._config.node_icon_scale
@@ -479,4 +471,23 @@ class PatcherPainterMixin:
             elif hasattr(icon, "render"):
                 icon.render(painter, icon_rect)
 
+        if node.caption is not None:
+            self._draw_node_caption(painter, node, rect)
+
         painter.setOpacity(1.0)
+
+    def _draw_node_caption(self, painter: QPainter, node: "GraphNode", rect: QRectF):
+        """The caption line under the label, with its icon before it, centred together."""
+        color = QColor(self._config.primary_cable_color if node.accent else self._config.node_text_color)
+        painter.setPen(color)
+        text_rect = rect.adjusted(0, self._config.node_name_rect_y_padding + self._config.node_name_rect_height, 0, 0)
+        metrics = painter.fontMetrics()
+        icon_size = metrics.height() * 3 // 4 if node.caption_icon else 0
+        gap = icon_size // 3
+        total_width = icon_size + gap + metrics.horizontalAdvance(node.caption)
+        left = text_rect.center().x() - total_width / 2
+        if node.caption_icon:
+            icon = library_icons.pixmap(node.caption_icon, icon_size, color, painter.device().devicePixelRatioF())
+            painter.drawPixmap(QPointF(left, text_rect.center().y() - icon_size / 2), icon)
+        painter.drawText(QRectF(left + icon_size + gap, text_rect.top(), total_width, text_rect.height()),
+                         Qt.AlignVCenter | Qt.AlignLeft, node.caption)

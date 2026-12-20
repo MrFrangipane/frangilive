@@ -1,16 +1,14 @@
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from frangilive.app import FrangiliveApp
 from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
-from frangilive.ui.patcher.patcher_widget import PatcherWidget
+from frangilive.ui.graph.canvas import GraphCanvas
 
 
 class WirePanel(QWidget):
     """Side panel editing the canvas's selected wire. Follows the canvas's `wireChanged`."""
 
-    def __init__(self, app: FrangiliveApp, canvas: PatcherWidget, parent: QWidget | None = None):
+    def __init__(self, canvas: GraphCanvas, parent: QWidget | None = None):
         super().__init__(parent)
-        self._app = app
         self._canvas = canvas
         self.setFixedWidth(WIRE_INSPECTOR_WIDTH)
 
@@ -23,10 +21,10 @@ class WirePanel(QWidget):
         raise NotImplementedError
 
 
-class PatcherContextWidget(QWidget):
+class GraphContextWidget(QWidget):
     """[ wire panel | canvas ]: a context of the editor. The canvas follows the app's change events."""
 
-    def __init__(self, canvas: PatcherWidget, wire_panel: WirePanel, parent: QWidget | None = None):
+    def __init__(self, canvas: GraphCanvas, wire_panel: WirePanel, parent: QWidget | None = None):
         super().__init__(parent)
         self.canvas = canvas
         self.wire_panel = wire_panel

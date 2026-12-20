@@ -12,6 +12,7 @@ from frangilive.ui.cues.cue_widget import LIVE_ROLE, MODIFIED_ROLE, CueWidget
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget
 from frangilive.ui.midi.transport_bar import TransportBar
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
+from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
 from tests.app_fixtures import add_cue, make_app
 
 
@@ -39,11 +40,11 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.audio.canvas.select(None)
         self.app.go()
         self.assertEqual(self.bar.status_text, "140 BPM stopped")
-        self.assertEqual(list(self.audio.canvas._patcher.connections), [self.connection])
+        self.assertEqual(self.audio.canvas.model.edges(), [AudioPatchModel.edge(self.connection)])
         self.assertTrue(self.cues._cue_list_widget.item(0).data(LIVE_ROLE))
         self.assertEqual(self.editor.cue.name, "Empty")  # Follows standby
 
-        key = self.audio.canvas._connection_key(self.connection)
+        key = self.connection.key
         self.audio.canvas.select(key)
         self.assertTrue(self.audio.wire_panel.delete_button.isEnabled())
         self.app.go()  # Empties the patch: the selected wire is gone
@@ -65,7 +66,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.app.start_midi_transport()
         self.assertEqual(self.bar.status_text, "120 BPM playing")
         self.app.connect_midi_clock("Digitakt")
-        self.assertEqual([w.target_device.name for w in self.midi.canvas._patcher.connections], ["Digitakt"])
+        self.assertEqual([e.target for e in self.midi.canvas.model.edges()], ["Digitakt"])
 
     def test_cue_edits_from_elsewhere_reach_the_editor(self):
         cue = self.editor.cue

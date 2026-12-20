@@ -19,7 +19,8 @@ from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, patter
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.project.infrastructure.json_project_repository import JsonProjectRepository
 from frangilive.ui.main_widget import MainWidget
-from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
+from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.midi.midi_clock_model import CLOCK, MidiClockModel
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
 from frangilive.ui.midi.transport_bar import TransportBar
 from tests.app_fixtures import make_app
@@ -231,21 +232,21 @@ class TestMidiClockUI(_Base):
         cls.qt = QApplication.instance() or QApplication([])
 
     def _widget(self):
-        widget = MidiClockWidget(app=self.app)
+        widget = GraphCanvas(MidiClockModel(self.app))
         widget.resize(1000, 520)
         self.panel = MidiWirePanel(self.app, widget)
         return widget, widget._calculate_node_rects()
 
     def test_clock_in_the_middle_and_devices_without_midi_disabled(self):
         widget, rects = self._widget()
-        self.assertEqual(rects[CLOCK_NODE.name].center(), widget._canvas_center())
-        self.assertIs(widget._get_device_at_pos(rects[CLOCK_NODE.name].center()), CLOCK_NODE)
-        self.assertIsNone(widget._get_device_at_pos(rects["Main LR"].center()))
-        self.assertEqual(widget._get_device_at_pos(rects["Digitakt"].center()).name, "Digitakt")
+        self.assertEqual(rects[CLOCK].center(), widget._canvas_center())
+        self.assertEqual(widget._get_node_at_pos(rects[CLOCK].center()), CLOCK)
+        self.assertIsNone(widget._get_node_at_pos(rects["Main LR"].center()))
+        self.assertEqual(widget._get_node_at_pos(rects["Digitakt"].center()), "Digitakt")
 
     def test_drag_from_clock_connects_and_wire_panel_edits(self):
         widget, rects = self._widget()
-        source, target = rects[CLOCK_NODE.name].center(), rects["Big Sky"].center()
+        source, target = rects[CLOCK].center(), rects["Big Sky"].center()
         widget._handle_press(source)
         widget._handle_move(target)
         widget._handle_release(target)
@@ -267,7 +268,7 @@ class TestMidiClockUI(_Base):
         # Dragging to a device that already receives the clock, or between devices, does nothing
         widget._handle_press(source)
         widget._handle_move(target)
-        self.assertEqual(widget._hover_invalid_target_device.name, "Big Sky")
+        self.assertEqual(widget._hover_invalid_target, "Big Sky")
         widget._handle_release(target)
         widget._handle_press(rects["Digitakt"].center())
         widget._handle_move(rects["Syntakt"].center())
@@ -284,7 +285,7 @@ class TestMidiClockUI(_Base):
         context.show()
         canvas, panel = context.canvas, context.wire_panel
         rects = canvas._calculate_node_rects()
-        source, target = rects[CLOCK_NODE.name].center(), rects["Big Sky"].center()
+        source, target = rects[CLOCK].center(), rects["Big Sky"].center()
         canvas._handle_press(source)
         canvas._handle_move(target)
         canvas._handle_release(target)

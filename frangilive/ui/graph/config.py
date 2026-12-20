@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 
 @dataclass
-class PatcherWidgetConfig:
+class GraphCanvasConfig:
     long_press_interval: int = 400
     hover_long_press_interval: int = 500
 

@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QDialog, QGridLayout, QLabel, QPushButton, QScroll
 from pyside6helpers.css import set_style_property
 
 from frangilive.ui import icons
-from frangilive.ui.patcher.config import PatcherWidgetConfig
+from frangilive.ui.graph.config import GraphCanvasConfig
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
 
@@ -21,11 +21,11 @@ class PortSelectorDialog(QDialog):
         port_names: list[str],
         current_default: str | None = None,
         is_output: bool = True,
-        config: PatcherWidgetConfig | None = None,
+        config: GraphCanvasConfig | None = None,
         parent=None,
     ):
         super().__init__(parent)
-        self._config = config if config is not None else PatcherWidgetConfig()
+        self._config = config if config is not None else GraphCanvasConfig()
         self.setWindowTitle(f"Select {'Output' if is_output else 'Input'} Port")
         self.setModal(True)
         self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint | Qt.Dialog)
