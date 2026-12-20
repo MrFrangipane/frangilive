@@ -20,7 +20,7 @@ class Patcher:
 
     def is_acyclic(self) -> bool:
         """Check whether the current connection graph is a directed acyclic graph (DAG)."""
-        return self._check_acyclic(self.connections)
+        return self._check_acyclic(self._edges(self.connections))
 
     def has_cycle(self) -> bool:
         """Check whether the current connection graph contains any cycles."""
@@ -32,7 +32,7 @@ class Patcher:
             return True
         if connection in self.connections:
             return False
-        return not self._check_acyclic(self.connections + [connection])
+        return not self._check_acyclic(self._edges([*self.connections, connection]))
 
     def can_add_connection(self, connection: AudioConnection) -> bool:
         """Check if the connection can be safely added without violating acyclicity."""
@@ -45,41 +45,7 @@ class Patcher:
         if any(c.source_instrument.name == source_name and c.target_instrument.name == target_name for c in self.connections):
             return False
 
-        adj: dict[str, list[str]] = {}
-        nodes: set[str] = {source_name, target_name}
-        for c in self.connections:
-            src = c.source_instrument.name
-            tgt = c.target_instrument.name
-            if src == tgt:
-                return True
-            nodes.add(src)
-            nodes.add(tgt)
-            if src not in adj:
-                adj[src] = []
-            adj[src].append(tgt)
-
-        if source_name not in adj:
-            adj[source_name] = []
-        adj[source_name].append(target_name)
-
-        state: dict[str, int] = {}
-
-        def dfs(node: str) -> bool:
-            state[node] = 1
-            for neighbor in adj.get(node, []):
-                st = state.get(neighbor, 0)
-                if st == 1:
-                    return False
-                if st == 0 and not dfs(neighbor):
-                    return False
-            state[node] = 2
-            return True
-
-        for node in nodes:
-            if state.get(node, 0) == 0 and not dfs(node):
-                return True
-
-        return False
+        return not self._check_acyclic([*self._edges(self.connections), (source_name, target_name)])
 
     def add_connection(self, connection: AudioConnection):
         if connection in self.connections:
@@ -102,13 +68,15 @@ class Patcher:
         ]
 
     @staticmethod
-    def _check_acyclic(connections: list[AudioConnection]) -> bool:
+    def _edges(connections: list[AudioConnection]) -> list[tuple[str, str]]:
+        return [(c.source_instrument.name, c.target_instrument.name) for c in connections]
+
+    @staticmethod
+    def _check_acyclic(edges: list[tuple[str, str]]) -> bool:
         adj: dict[str, list[str]] = {}
         nodes: set[str] = set()
 
-        for c in connections:
-            src = c.source_instrument.name
-            tgt = c.target_instrument.name
+        for src, tgt in edges:
             if src == tgt:
                 return False
             nodes.add(src)

@@ -173,7 +173,7 @@ class ManageCuesUseCase:
 
     def empty_patch(self) -> None:
         """Clears all audio connections in the active patch and router."""
-        self.manage_connections.empty_patch()
+        self.manage_connections.clear_all_connections()
 
     def delete_cue(self, index: int | None = None) -> Cue | None:
         """
@@ -191,7 +191,7 @@ class ManageCuesUseCase:
             if self.cue_list.live_cue is not None:
                 self._activate(self.cue_list.live_cue, fire=False)
             else:
-                self.manage_connections.empty_patch()
+                self.manage_connections.clear_all_connections()
         return removed
 
     def add_action(self, cue: Cue, action: CueAction) -> None:

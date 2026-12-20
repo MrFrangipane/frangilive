@@ -40,18 +40,6 @@ class MockAudioSystem(AudioRouterGateway, AudioEngineGateway):
         self.connections = desired
         self.levels = levels
 
-    def connect(self, source_port_name: str, target_port_name: str) -> None:
-        _logger.info(f"Mock: Connecting {source_port_name} to {target_port_name}")
-        self.connections.add((source_port_name, target_port_name))
-        self.levels[source_port_name, target_port_name] = 0.0
-        self.connect_calls.append((source_port_name, target_port_name))
-
-    def disconnect(self, source_port_name: str, target_port_name: str) -> None:
-        _logger.info(f"Mock: Disconnecting {source_port_name} from {target_port_name}")
-        self.connections.discard((source_port_name, target_port_name))
-        self.levels.pop((source_port_name, target_port_name), None)
-        self.disconnect_calls.append((source_port_name, target_port_name))
-
     def remove_all_connections(self) -> None:
         _logger.info("Mock: Removing all connections")
         self.connections.clear()

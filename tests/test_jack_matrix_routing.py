@@ -72,15 +72,13 @@ class MatrixRoutingTest(unittest.TestCase):
         self.assertEqual(patcher.connections[0].level_db, 0.0)
         self.assertEqual(self.system._levels[("source:1", "sink:1")], 0.0)
 
-    def test_routes_are_queued_and_reference_counted(self):
-        self.system.connect("source:1", "sink:1")
-        self.system.connect("source:1", "sink:1")
+    def test_routes_are_queued_until_matrix_runs(self):
+        self.system.set_connections([("source:1", "sink:1"), ("source:1", "sink:1")])
+        self.assertEqual(self.system._levels, {("source:1", "sink:1"): 0.0})
         self.system._matrix = self.process
-        self.system.disconnect("source:1", "sink:1")
         self.assertEqual(self.process.stdin.getvalue(), "")
-        self.system.disconnect("source:1", "sink:1")
-        self.system.connect("source:2", "sink:2")
-        self.assertEqual(self.process.stdin.getvalue(), "SET 0 0 0\nSET 1 1 1\n")
+        self.system.set_connections([("source:2", "sink:2")])
+        self.assertEqual(self.process.stdin.getvalue(), "MATRIX 1,1\n")
 
     def test_cue_transition_sends_one_complete_matrix(self):
         source = AudioInstrument("source", outputs=[AudioPort("out", "source:1", "source:2")])
@@ -116,31 +114,26 @@ class MatrixRoutingTest(unittest.TestCase):
 
     def test_clear_only_disables_matrix_routes(self):
         self.system._matrix = self.process
-        self.system.connect("source:1", "sink:1")
-        self.system.connect("source:2", "sink:1")
+        self.system.set_connections([("source:1", "sink:1"), ("source:2", "sink:1")])
         self.system.remove_all_connections()
-        self.assertEqual(self.process.stdin.getvalue(),
-                         "SET 0 0 1\nSET 1 0 1\nMATRIX\n")
-        self.assertFalse(self.system._routes)
+        self.assertEqual(self.process.stdin.getvalue(), "MATRIX 0,0 1,0\nMATRIX\n")
+        self.assertFalse(self.system._levels)
 
-    def test_bulk_update_preserves_counts_and_failure_leaves_state_unchanged(self):
+    def test_bulk_update_failure_leaves_state_unchanged(self):
         route = ("source:1", "sink:1")
         self.system.set_connections([route, route])
         self.system._matrix = self.process
         self.process.stdout = io.StringIO("ERR invalid command\n")
         with self.assertRaises(RuntimeError):
             self.system.set_connections([("source:2", "sink:2")])
-        self.assertEqual(self.system._routes, {route: 2})
-        self.process.stdout = io.StringIO("OK\n")
-        self.system.disconnect(*route)
-        self.assertEqual(self.system._routes, {route: 1})
+        self.assertEqual(self.system._levels, {route: 0.0})
 
     def test_failure_does_not_change_route_state(self):
         self.process.stdout = io.StringIO("ERR invalid command\n")
         self.system._matrix = self.process
         with self.assertRaises(RuntimeError):
-            self.system.connect("source:1", "sink:1")
-        self.assertFalse(self.system._routes)
+            self.system.set_connections([("source:1", "sink:1")])
+        self.assertFalse(self.system._levels)
 
     def test_device_wiring_is_independent_of_routes(self):
         client = Mock()
@@ -151,7 +144,7 @@ class MatrixRoutingTest(unittest.TestCase):
         self.assertEqual(client.connect.call_count, 4)
         client.connect.assert_any_call("source:1", "jack-matrix:in_0")
         client.connect.assert_any_call("jack-matrix:out_1", "sink:2")
-        self.assertFalse(self.system._routes)
+        self.assertFalse(self.system._levels)
 
     def test_wiring_verifies_every_connection_and_retries_missing_ones(self):
         connections = set()
@@ -196,7 +189,7 @@ class MatrixRoutingTest(unittest.TestCase):
         self.assertIn("sink:1", " ".join(logs.output))
 
     def test_start_replays_queued_routes_and_stop_closes_process(self):
-        self.system.connect("source:2", "sink:1")
+        self.system.set_connections([("source:2", "sink:1")])
         client = Mock()
         client.get_all_connections.return_value = []
         self.process.wait = Mock()

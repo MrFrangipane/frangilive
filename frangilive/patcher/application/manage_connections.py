@@ -1,7 +1,6 @@
 from dataclasses import replace
 
 from frangilive.audio.interfaces.audio_router import AudioRouterGateway
-from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.patcher.domain.patcher import Patcher
 
@@ -79,42 +78,9 @@ class ManageConnectionsUseCase:
         self.apply_connections([updated if c is connection else c for c in self.patcher.connections])
         return True
 
-    def _connect_ports(self, source_port: AudioPort, target_port: AudioPort) -> None:
-        if source_port.is_stereo:
-            if target_port.is_stereo:
-                self.router_gateway.connect(source_port.left, target_port.left)
-                self.router_gateway.connect(source_port.right, target_port.right)
-            else:
-                self.router_gateway.connect(source_port.left, target_port.left)
-                self.router_gateway.connect(source_port.right, target_port.left)
-        else:
-            if target_port.is_stereo:
-                self.router_gateway.connect(source_port.left, target_port.left)
-                self.router_gateway.connect(source_port.left, target_port.right)
-            else:
-                self.router_gateway.connect(source_port.left, target_port.left)
-
-    def _disconnect_ports(self, source_port: AudioPort, target_port: AudioPort) -> None:
-        if source_port.is_stereo:
-            if target_port.is_stereo:
-                self.router_gateway.disconnect(source_port.left, target_port.left)
-                self.router_gateway.disconnect(source_port.right, target_port.right)
-            else:
-                self.router_gateway.disconnect(source_port.left, target_port.left)
-                self.router_gateway.disconnect(source_port.right, target_port.left)
-        else:
-            if target_port.is_stereo:
-                self.router_gateway.disconnect(source_port.left, target_port.left)
-                self.router_gateway.disconnect(source_port.left, target_port.right)
-            else:
-                self.router_gateway.disconnect(source_port.left, target_port.left)
-
     def clear_all_connections(self) -> None:
         self.router_gateway.remove_all_connections()
         self.patcher.connections.clear()
-
-    def empty_patch(self) -> None:
-        self.clear_all_connections()
 
     def apply_connections(self, connections: list[AudioConnection]) -> None:
         candidate = Patcher(self.patcher.device_library,

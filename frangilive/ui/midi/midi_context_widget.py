@@ -63,7 +63,7 @@ class MidiWirePanel(WirePanel):
         for control in (self.clock_button, self.transport_button, self.channel_stepper, self.program_stepper,
                         self.delete_button):
             control.setEnabled(target is not None)
-        self.target_label.setText(f"{target.instrument.name} ({target.port.name})" if target else "Tap a wire")
+        self.target_label.setText(f"{target.instrument.name} ({target.port.name})" if target else "")
         with QSignalBlocker(self.clock_button), QSignalBlocker(self.transport_button):
             self.clock_button.setChecked(bool(target and target.clock))
             self.transport_button.setChecked(bool(target and target.transport))

@@ -4,7 +4,6 @@ import re
 import subprocess
 import threading
 import time
-from collections import Counter
 from pathlib import Path
 
 try:
@@ -26,7 +25,6 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
         self._jack_control_command = ["jack_control"]
         self._sources = {}
         self._targets = {}
-        self._routes = {}
         self._levels = {}
         self._matrix = None
         self._wire_stop = threading.Event()
@@ -47,15 +45,7 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             raise ValueError("JACK matrix supports at most 128 input and output channels")
         self._sources, self._targets = sources, targets
 
-    def _set_route(self, source, target, enabled):
-        self._matrix.stdin.write(f"SET {self._sources[source]} {self._targets[target]} {int(enabled)}\n")
-        self._matrix.stdin.flush()
-        response = self._matrix.stdout.readline().strip()
-        if response != "OK":
-            raise RuntimeError(f"JACK matrix command failed: {response or 'process exited'}")
-
     def set_connections(self, routes: list[tuple[str, str] | tuple[str, str, float]]) -> None:
-        counts = Counter()
         levels = {}
         for route in routes:
             source, target = route[:2]
@@ -65,12 +55,11 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             if (source, target) in levels and levels[source, target] != level:
                 raise ValueError("Overlapping matrix routes must have the same level")
             levels[source, target] = level
-            counts[source, target] += 1
-        if any(source not in self._sources or target not in self._targets for source, target in counts):
+        if any(source not in self._sources or target not in self._targets for source, target in levels):
             raise ValueError("Unknown matrix source or target port")
         if self._matrix:
-            pairs = sorted((self._sources[source], self._targets[target], levels[source, target])
-                           for source, target in counts)
+            pairs = sorted((self._sources[source], self._targets[target], level)
+                           for (source, target), level in levels.items())
             command = "MATRIX" + "".join(
                 f" {source},{target}" + (f",{0.0 if level < -900 else 10 ** (level / 20)}" if level else "")
                 for source, target, level in pairs) + "\n"
@@ -79,7 +68,6 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             response = self._matrix.stdout.readline().strip()
             if response != "OK":
                 raise RuntimeError(f"JACK matrix command failed: {response or 'process exited'}")
-        self._routes = dict(counts)
         self._levels = levels
 
     def _wire_ports(self):
@@ -195,8 +183,7 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
             if self._matrix.stdout.readline().strip() != "OK":
                 raise RuntimeError("JACK matrix failed to start")
             self._wire_ports()
-            self.set_connections([(*route, self._levels[route]) for route, count in self._routes.items()
-                                  for _ in range(count)])
+            self.set_connections([(*route, level) for route, level in self._levels.items()])
             self._wire_stop.clear()
             self._wire_thread = threading.Thread(target=self._wire_loop, daemon=True)
             self._wire_thread.start()
@@ -230,28 +217,6 @@ class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
 
     def is_running(self) -> bool:
         return self._jack_client is not None and self._matrix is not None and self._matrix.poll() is None
-
-    def connect(self, source_port_name: str, target_port_name: str) -> None:
-        if source_port_name not in self._sources or target_port_name not in self._targets:
-            raise ValueError("Unknown matrix source or target port")
-        route = (source_port_name, target_port_name)
-        count = self._routes.get(route, 0)
-        if not count and self._matrix:
-            self._set_route(*route, True)
-        self._routes[route] = count + 1
-        if not count:
-            self._levels[route] = 0.0
-
-    def disconnect(self, source_port_name: str, target_port_name: str) -> None:
-        route = (source_port_name, target_port_name)
-        count = self._routes.get(route, 0)
-        if count == 1:
-            if self._matrix:
-                self._set_route(*route, False)
-            del self._routes[route]
-            del self._levels[route]
-        elif count > 1:
-            self._routes[route] = count - 1
 
     def remove_all_connections(self) -> None:
         self.set_connections([])
