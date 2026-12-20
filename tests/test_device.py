@@ -1,8 +1,8 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 
 

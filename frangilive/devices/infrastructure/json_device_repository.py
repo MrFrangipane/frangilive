@@ -1,8 +1,8 @@
 import json
 from importlib.resources import as_file, files
 
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository

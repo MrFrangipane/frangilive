@@ -5,8 +5,8 @@ A fixed device library for tests, so they do not depend on the rig in scripts/ma
 
 Layout-sensitive tests rely on the device order and port counts below: change them with care.
 """
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository

@@ -3,8 +3,8 @@ from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSlider, QVBoxLayo
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
-from frangilive.ui import icons
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.ui import icons
 from frangilive.ui.graph.canvas import GraphCanvas
 from frangilive.ui.graph.config import GraphCanvasConfig
 from frangilive.ui.graph.context_widget import GraphContextWidget, WirePanel

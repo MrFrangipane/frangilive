@@ -8,8 +8,8 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository
@@ -18,8 +18,8 @@ from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot, Midi
 from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock, pattern_to_regex
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.project.infrastructure.json_project_repository import JsonProjectRepository
-from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_model import CLOCK, MidiClockModel
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
 from frangilive.ui.midi.transport_bar import TransportBar

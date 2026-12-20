@@ -50,21 +50,18 @@ class TestLiveStateFollowsTheOutputs(unittest.TestCase):
         self.assertEqual(self.live.bpm, 110.0)
 
     def test_failed_tempo_keeps_live_and_project_tempo(self):
-        with patch.object(self.gateway, "set_bpm", side_effect=RuntimeError("ERR")):
-            with self.assertRaises(RuntimeError):
-                self.midi.set_bpm(150.0)
+        with patch.object(self.gateway, "set_bpm", side_effect=RuntimeError("ERR")), self.assertRaises(RuntimeError):
+            self.midi.set_bpm(150.0)
         self.assertEqual((self.live.bpm, self.midi.midi_clock.bpm), (110.0, 110.0))
 
     def test_failed_transport_keeps_state(self):
-        with patch.object(self.gateway, "start_transport", side_effect=RuntimeError("ERR")):
-            with self.assertRaises(RuntimeError):
-                self.midi.start()
+        with patch.object(self.gateway, "start_transport", side_effect=RuntimeError("ERR")),                 self.assertRaises(RuntimeError):
+            self.midi.start()
         self.assertFalse(self.live.playing)
 
     def test_failed_program_change_is_not_recorded(self):
-        with patch.object(self.gateway, "program_change", side_effect=RuntimeError("ERR")):
-            with self.assertRaises(RuntimeError):
-                self.midi.send_program_change_to("Digitakt", 1, 5)
+        with patch.object(self.gateway, "program_change", side_effect=RuntimeError("ERR")),                 self.assertRaises(RuntimeError):
+            self.midi.send_program_change_to("Digitakt", 1, 5)
         self.assertEqual(self.live.programs, {})
 
 

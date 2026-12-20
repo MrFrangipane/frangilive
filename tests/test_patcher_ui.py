@@ -6,11 +6,11 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
 from frangilive.ui.graph.canvas import GraphCanvas
 from frangilive.ui.graph.config import GraphCanvasConfig
 from frangilive.ui.graph.geometry import node_shape, trimmed_curved_path_between_shapes
 from frangilive.ui.graph.port_selector import PortSelectorDialog
+from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
 from frangilive.ui.patcher.audio_patch_model import AudioPatchModel
 from tests.app_fixtures import make_app
@@ -85,8 +85,8 @@ class TestPatcherUI(unittest.TestCase):
         context.close()
 
     def test_repeated_wire_taps_cycle_ports_and_wrap(self):
-        from frangilive.devices.domain.device import Device
         from frangilive.devices.domain.audio_port import AudioPort
+        from frangilive.devices.domain.device import Device
 
         source = Device("cycle source", outputs=[AudioPort("out1", "o1"), AudioPort("out2", "o2"), AudioPort("out3", "o3")])
         target = Device("cycle target", inputs=[AudioPort("in", "i1")])
@@ -151,8 +151,8 @@ class TestPatcherUI(unittest.TestCase):
         self.assertFalse(context.wire_panel.delete_button.isEnabled())
 
     def test_wire_inspector_port_changes_preserve_level_and_reject_duplicates(self):
-        from frangilive.devices.domain.device import Device
         from frangilive.devices.domain.audio_port import AudioPort
+        from frangilive.devices.domain.device import Device
 
         source = Device("test source", outputs=[AudioPort("out1", "o1"), AudioPort("out2", "o2")])
         target = Device("test target", inputs=[AudioPort("in1", "i1"), AudioPort("in2", "i2")])
@@ -829,8 +829,8 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(widget.config.drag_invalid_hover_cable_color, "#FF0000")
 
     def test_aggregated_connection_label_formatting(self):
-        from frangilive.devices.domain.device import Device
         from frangilive.devices.domain.audio_port import AudioPort
+        from frangilive.devices.domain.device import Device
         from frangilive.patcher.domain.audio_connection import AudioConnection
 
         # 1. Contiguous track range from multi-output device to single-input target (omits single target input)
