@@ -7,7 +7,6 @@ dist/
 *.egg-info/
 .junie
 .idea
-cues.json
 project.json
 project.json.*
 frangilive/resources/icons
