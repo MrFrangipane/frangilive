@@ -13,6 +13,7 @@ class GraphCanvasConfig:
     node_touch_padding: float = 10.0
     drag_threshold: float = 12.0
     connection_hit_threshold: float = 14.0
+    wire_handle_hit_radius: float = 24.0  # Touch radius of the grab handles at the ends of the selected wire
     
     wire_curvature: float = 0.22
     wire_curvature_offset: float = 0.12
@@ -27,8 +28,13 @@ class GraphCanvasConfig:
     drag_hover_cable_color: str = "#98C379"
     connection_line_width: float = 3.0
     connection_arrow_size: float = 13.0
+    selected_connection_arrow_size: float = 26.0  # Bigger: the end handle sits on its tip
     drag_line_width: float = 3.5
     drag_arrow_size: float = 15.0
+    selected_cable_color: str = "#FFD166"
+    wire_handle_radius: float = 8.0
+    wire_handle_border_color: str = "#1E2227"
+    wire_handle_border_width: float = 2.5
     
     arrow_head_angle_divisor: float = 7.0
     

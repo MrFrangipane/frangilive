@@ -40,8 +40,10 @@ class GraphPainterMixin:
 
         self._draw_connection_arrows(painter, node_rects)
 
-        if self._is_dragging and self._drag_source:
+        if self._is_dragging and self._drag_anchor:
             self._draw_drag_arrow(painter, node_rects)
+        else:
+            self._draw_wire_handles(painter)
 
         painter.end()
 
@@ -222,13 +224,16 @@ class GraphPainterMixin:
                 continue
 
             for item in cable_items:
+                if self._rewire_edge is not None and item["conn"].key == self._rewire_edge.key:
+                    continue  # Drawn by _draw_drag_arrow, from its anchor to the finger
                 selected = item["conn"].key == self._selected_key
                 self._draw_arrow(
                     painter,
                     path=item["path"],
-                    color=QColor("#FFD166") if selected else item["color"],
+                    color=QColor(self._config.selected_cable_color) if selected else item["color"],
                     line_width=self._config.connection_line_width + 3 if selected else self._config.connection_line_width,
-                    arrow_size=self._config.connection_arrow_size,
+                    arrow_size=(self._config.selected_connection_arrow_size if selected
+                                else self._config.connection_arrow_size),
                 )
 
             combined_label = self._format_aggregated_connection_label(conns)
@@ -287,8 +292,23 @@ class GraphPainterMixin:
             line_width=self._config.drag_line_width,
             arrow_size=self._config.drag_arrow_size,
             dashed=True,
-            label=f"Out: {self._drag_source_port}" if self._drag_source_port else "",
+            label=self._drag_label(),
         )
+
+    def _drag_label(self) -> str:
+        """The port the dragged wire keeps: the source's, or the target's when its source end moves."""
+        edge = self._rewire_edge
+        if edge is not None and self._rewire_source:
+            return f"In: {edge.target_port}"
+        return f"Out: {self._drag_source_port}" if self._drag_source_port else ""
+
+    def _draw_wire_handles(self, painter: QPainter):
+        """Round grab handles on the ends of the selected wire: drag one to move that end to another node."""
+        radius = self._config.wire_handle_radius
+        painter.setPen(QPen(QColor(self._config.wire_handle_border_color), self._config.wire_handle_border_width))
+        painter.setBrush(QBrush(QColor(self._config.selected_cable_color)))
+        for _is_source, point in self._selected_handles():
+            painter.drawEllipse(point, radius, radius)
 
     def _draw_arrow(
             self,
@@ -401,7 +421,7 @@ class GraphPainterMixin:
         """Draws one node: label, icon or caption, and status highlights."""
         key = node.key
         is_pressed = self._press_node == key and not self._is_dragging
-        is_drag_source = self._is_dragging and self._drag_source == key
+        is_drag_source = self._is_dragging and self._drag_anchor == key
         is_hover_target = self._is_dragging and self._hover_target == key
         is_invalid_hover_target = self._is_dragging and self._hover_invalid_target == key
         has_connections = bool(self._edges_involving(key))

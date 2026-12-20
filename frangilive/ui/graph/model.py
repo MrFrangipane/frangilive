@@ -57,6 +57,10 @@ class GraphModel(Protocol):
     def connect(self, source: str, source_port: str, target: str, target_port: str) -> Hashable | None:
         """Adds an edge; returns its key (the canvas selects it), or None when refused."""
 
+    def reconnect(self, edge: Hashable, source: str, source_port: str, target: str, target_port: str
+                  ) -> Hashable | None:
+        """Moves an edge to other nodes or ports, keeping its settings; returns its new key, or None when refused."""
+
     def disconnect(self, edge: Hashable) -> bool: ...
 
     def set_default_output(self, node: str, port: str) -> bool: ...

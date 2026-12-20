@@ -50,19 +50,34 @@ class ManageConnectionsUseCase:
 
     def set_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
         """Moves a connection to other ports of the same devices. False when these ports are taken."""
+        return self.move(connection, connection.source_device.name, source_port_name,
+                         connection.target_device.name, target_port_name)
+
+    def move(self, connection: AudioConnection, source_name: str, source_port_name: str,
+             target_name: str, target_port_name: str) -> bool:
+        """
+        Moves a connection to other ports, possibly of other devices, keeping its level and its place.
+        False for an unknown device or port, ports already taken, or a loop.
+        """
         current = self.live.patch.find(connection.key)
-        if current is None:
+        source = self.device_library.get_device(source_name)
+        target = self.device_library.get_device(target_name)
+        if current is None or source is None or target is None:
             return False
         try:
-            moved = replace(current, source_port=current.source_device.get_output(source_port_name),
-                            target_port=current.target_device.get_input(target_port_name))
+            moved = replace(current, source_device=source, source_port=source.get_output(source_port_name),
+                            target_device=target, target_port=target.get_input(target_port_name))
         except ValueError:
             return False
         if moved.key == current.key:
             return True
         if self.live.patch.find(moved.key) is not None:
             return False
-        self._commit(self.live.patch.replacing(current.key, moved))
+        try:
+            patch = self.live.patch.replacing(current.key, moved)
+        except ValueError:  # A loop
+            return False
+        self._commit(patch)
         return True
 
     def clear(self) -> None:

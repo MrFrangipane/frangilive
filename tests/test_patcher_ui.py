@@ -179,6 +179,35 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(self.panel.target_port_combo.currentText(), "in2")
         self.assertEqual(selected_connection(self.widget).level_db, -7.0)
 
+    def test_dragging_the_selected_wire_ends_moves_them_and_keeps_the_level(self):
+        library = self.app.device_library
+        digitakt, syntakt, main_lr = (library.get_device(n) for n in ("Digitakt", "Syntakt", "Main LR"))
+        self.assertTrue(self.app.connect(digitakt.name, digitakt.get_default_output().name,
+                                         main_lr.name, main_lr.get_default_input().name))
+        self.app.set_connection_level(self.app.live.patch.connections[0], -6.0)
+        rects = self.widget._calculate_node_rects()
+        self.widget.select(self.app.live.patch.connections[0].key)
+
+        def drag_handle(is_source, node):
+            point = dict(self.widget._selected_handles())[is_source]
+            self.widget._handle_press(point)
+            self.assertIsNone(self.widget._press_node)  # The handle wins over the node under it
+            self.widget._handle_move(rects[node].center())
+            self.assertEqual(self.widget._hover_target, node)
+            self.widget._handle_release(rects[node].center())
+
+        drag_handle(True, syntakt.name)
+        connection = selected_connection(self.widget)
+        self.assertEqual((connection.source_device, connection.target_device, connection.level_db),
+                         (syntakt, main_lr, -6.0))
+
+        other = next(d for d in library.devices if d.name not in (syntakt.name, main_lr.name) and d.inputs
+                       and not self.app.live.patch.would_create_cycle_between(syntakt.name, d.name))
+        drag_handle(False, other.name)
+        connection = selected_connection(self.widget)
+        self.assertEqual((connection.source_device, connection.target_device), (syntakt, other))
+        self.assertEqual(len(self.app.live.patch.connections), 1)
+
     def test_circular_layout_generation(self):
         rects = self.widget._calculate_node_rects()
         self.assertEqual(len(rects), len(self.app.device_library.devices))

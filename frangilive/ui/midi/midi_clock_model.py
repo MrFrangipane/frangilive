@@ -53,6 +53,10 @@ class MidiClockModel:
     def connect(self, source: str, source_port: str, target: str, target_port: str) -> str | None:
         return target if source == CLOCK and self._app.connect_midi_clock(target, target_port) else None
 
+    def reconnect(self, edge: Hashable, source: str, source_port: str, target: str, target_port: str) -> str | None:
+        """Only the target end moves: the clock is the only source."""
+        return target if source == CLOCK and self._app.move_midi_clock(edge, target, target_port) else None
+
     def disconnect(self, edge: Hashable) -> bool:
         return self._app.disconnect_midi_clock(edge)
 

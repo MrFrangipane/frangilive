@@ -45,6 +45,14 @@ class FakeModel:
         self.changed.emit()
         return target
 
+    def reconnect(self, edge, source, source_port, target, target_port):
+        if any(e.target == target for e in self.edge_list if e.key != edge):
+            return None
+        self.edge_list = [GraphEdge(target, source, source_port, target, target_port) if e.key == edge else e
+                          for e in self.edge_list]
+        self.changed.emit()
+        return target
+
     def disconnect(self, edge):
         self.edge_list = [e for e in self.edge_list if e.key != edge]
         self.changed.emit()
@@ -86,6 +94,28 @@ class TestGraphCanvas(unittest.TestCase):
         self.assertEqual(len(self.model.edges()), 1)
         self.drag("a", "b")  # 'a' has no outputs: no drag
         self.assertEqual(len(self.model.edges()), 1)
+
+    def drag_handle(self, is_source, node):
+        point = dict(self.canvas._selected_handles()).get(is_source)
+        self.assertIsNotNone(point)
+        self.canvas._handle_press(point)
+        self.canvas._handle_move(self.rects[node].center())
+        self.canvas._handle_release(self.rects[node].center())
+
+    def test_dragging_the_selected_wire_end_moves_it(self):
+        self.drag("hub", "a")
+        self.drag("hub", "b")
+        self.assertEqual(self.canvas.selected_key, "b")
+        self.drag_handle(False, "a")  # 'a' already has a wire: refused
+        self.assertEqual(sorted(e.target for e in self.model.edges()), ["a", "b"])
+        self.model.disconnect("a")
+        self.canvas.select("b")
+        self.drag_handle(False, "a")
+        self.assertEqual([e.target for e in self.model.edges()], ["a"])
+        self.assertEqual(self.canvas.selected_key, "a")
+        self.assertIsNone(self.canvas._rewire_edge)
+        image = QImage(600, 400, QImage.Format_ARGB32)
+        self.canvas.render(image)  # With handles
 
     def test_selection_follows_the_model(self):
         self.drag("hub", "b")

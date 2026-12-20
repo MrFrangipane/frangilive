@@ -62,6 +62,26 @@ class ManageMidiClockUseCase:
         self._apply_outputs()
         return True
 
+    def move(self, device_name: str, new_device_name: str, port_name: str | None = None) -> bool:
+        """
+        Moves a clock target to another device (or another input of the same device), in place, keeping its
+        clock, transport and channel settings; the program is the old device's, so it is not kept.
+        """
+        target = self.midi_clock.get_target(device_name)
+        device = self.device_library.get_device(new_device_name)
+        if target is None or device is None or not device.midi_inputs:
+            return False
+        if new_device_name != device_name and self.midi_clock.get_target(new_device_name):
+            return False
+        try:
+            port = device.get_midi_input(port_name) if port_name else device.midi_inputs[0]
+        except ValueError:
+            return False
+        index = self.midi_clock.targets.index(target)
+        self.midi_clock.targets[index] = MidiClockTarget(device, port, target.clock, target.transport, target.channel)
+        self._apply_outputs()
+        return True
+
     def set_flags(self, device_name: str, clock: bool | None = None, transport: bool | None = None) -> bool:
         target = self.midi_clock.get_target(device_name)
         if target is None:
