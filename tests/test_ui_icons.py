@@ -57,20 +57,21 @@ class TestIconsPaint(unittest.TestCase):
         self.main.resize(1280, 720)
 
     def test_buttons_have_icons(self):
-        cues = self.main.cue_widget
-        for button in (cues._btn_save, cues._btn_capture_overwrite, cues._btn_new, cues._btn_capture_create,
-                       cues._btn_delete, cues._btn_empty, cues._btn_edit_mode, self.main.transport_bar.play_button):
+        cues = self.main.cue_sidebar
+        for button in (cues.edit_bar.save_button, cues.capture_dialog.overwrite_button, cues.edit_bar.new_button,
+                       cues.capture_dialog.create_button, cues.edit_bar.delete_button, cues.edit_bar.empty_button,
+                       cues.edit_mode_button, self.main.transport_bar.play_button):
             self.assertFalse(button.icon().isNull(), button.text())
             self.assertFalse(button.icon().pixmap(20).isNull(), button.text())
 
     def test_cue_rows_and_clock_node_paint(self):
         add_cue(self.app, Cue("A", actions=[SetTempo(120)]))
         add_cue(self.app, Cue("B"))
-        self.main.cue_widget.go()
+        self.main.cue_sidebar.go()
         self.main.transport_bar.bpm_stepper.plus_button.click()  # Live cue modified: dot drawn
         self.main.transport_bar.play_button.click()  # Clock node shows the play icon
         self.main.show()
-        self.assertFalse(self.main.cue_widget.grab().isNull())
+        self.assertFalse(self.main.cue_sidebar.grab().isNull())
         self.assertFalse(self.main.midi_context.grab().isNull())
         self.main.cue_editor_widget.refresh()
         self.assertFalse(self.main.cue_editor_widget.grab().isNull())

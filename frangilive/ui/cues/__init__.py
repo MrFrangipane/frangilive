@@ -1,3 +1,3 @@
-from .cue_widget import CueWidget
+from .cue_sidebar import CueSidebar
 
-__all__ = ["CueWidget"]
+__all__ = ["CueSidebar"]
