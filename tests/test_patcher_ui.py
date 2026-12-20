@@ -1,22 +1,19 @@
-import os
 import unittest
-from PySide6.QtCore import Qt, QPointF, QPoint, QEvent
-from PySide6.QtGui import QMouseEvent, QPainter, QImage
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QImage, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
+from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
 from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
-from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.patcher.port_selector import PortSelectorDialog
-
-# Run offscreen for headless Qt tests
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from tests.device_fixtures import FixtureDeviceRepository
 
 
 class TestPatcherUI(unittest.TestCase):
@@ -28,7 +25,7 @@ class TestPatcherUI(unittest.TestCase):
     def setUp(self):
         self.mock_audio = MockAudioSystem()
         self.app = FrangiliveApp(
-            device_repo=JsonDeviceRepository(),
+            device_repo=FixtureDeviceRepository(),
             audio_router=self.mock_audio,
             audio_engine=self.mock_audio,
             auto_save_cues_on_exit=False,
@@ -326,7 +323,6 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_staying_long_over_target_device_does_not_change_target_default_port(self):
         # Digitakt -> Time Factor
-        rects = self.widget._calculate_node_rects()
         digitakt = self.app.device_library.get_instrument("Digitakt")
         time_factor = self.app.device_library.get_instrument("Time Factor")
 
@@ -352,8 +348,6 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_disconnect_connection(self):
         # Connect Digitakt to Main LR
-        digitakt = self.app.device_library.get_instrument("Digitakt")
-        main_lr = self.app.device_library.get_instrument("Main LR")
 
         self.app.connect("Digitakt", "Main LR", "Main LR", "Main LR")
         self.assertEqual(len(self.app.patcher.connections), 1)
@@ -393,10 +387,6 @@ class TestPatcherUI(unittest.TestCase):
             current_default="Main LR",
             is_output=True
         )
-        # Find the QGridLayout in the dialog
-        container = dialog.findChild(PortSelectorDialog) or dialog
-        # Check that grid layout has <= 4 rows
-        grid = dialog.findChild(type(dialog.layout()))
         # Check width is wider to accommodate 4 columns
         self.assertGreaterEqual(dialog.minimumWidth(), 600)
         self.assertLessEqual(dialog.minimumHeight(), 420)
@@ -425,8 +415,8 @@ class TestPatcherUI(unittest.TestCase):
         self.assertIsNone(self.widget._press_device)
 
     def test_escape_key_cancels_drag(self):
-        from PySide6.QtGui import QKeyEvent
         from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QKeyEvent
 
         digitakt = self.app.device_library.get_instrument("Digitakt")
         self.widget._press_device = digitakt
@@ -495,7 +485,8 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_wires_curvature_always_bends_towards_center(self):
         import math
-        from frangilive.ui.patcher.geometry import path_midpoint, wire_control_point
+
+        from frangilive.ui.patcher.geometry import path_midpoint
 
         widget_center = QPointF(self.widget.width() / 2.0, self.widget.height() / 2.0)
         rects = self.widget._calculate_node_rects()
@@ -538,6 +529,7 @@ class TestPatcherUI(unittest.TestCase):
 
     def test_wire_control_point_geometry(self):
         import math
+
         from frangilive.ui.patcher.geometry import wire_control_point
 
         center = QPointF(200.0, 200.0)
@@ -655,7 +647,6 @@ class TestPatcherUI(unittest.TestCase):
         digitakt_rect = rects["Digitakt"]
         main_lr_rect = rects["Main LR"]
 
-        digitakt = self.app.device_library.get_instrument("Digitakt")
         main_lr = self.app.device_library.get_instrument("Main LR")
 
         # 1. Start drag from Digitakt
@@ -741,7 +732,6 @@ class TestPatcherUI(unittest.TestCase):
         mf101_rect = rects["MF-101"]
         digitakt_rect = rects["Digitakt"]
 
-        mf101 = self.app.device_library.get_instrument("MF-101")
         digitakt = self.app.device_library.get_instrument("Digitakt")
         self.assertEqual(len(digitakt.inputs), 0)
 
@@ -776,7 +766,6 @@ class TestPatcherUI(unittest.TestCase):
         murf_rect = rects["MuRF"]
         mf101_rect = rects["MF-101"]
 
-        murf = self.app.device_library.get_instrument("MuRF")
         mf101 = self.app.device_library.get_instrument("MF-101")
 
         # Start drag from MuRF
@@ -803,7 +792,6 @@ class TestPatcherUI(unittest.TestCase):
         mf101_rect = rects["MF-101"]
         murf_rect = rects["MuRF"]
 
-        mf101 = self.app.device_library.get_instrument("MF-101")
         murf = self.app.device_library.get_instrument("MuRF")
 
         # Start drag from MF-101
@@ -834,9 +822,9 @@ class TestPatcherUI(unittest.TestCase):
         self.assertEqual(widget.config.drag_invalid_hover_cable_color, "#FF0000")
 
     def test_aggregated_connection_label_formatting(self):
-        from frangilive.patcher.domain.audio_connection import AudioConnection
         from frangilive.devices.domain.audio_instrument import AudioInstrument
         from frangilive.devices.domain.audio_port import AudioPort
+        from frangilive.patcher.domain.audio_connection import AudioConnection
 
         # 1. Contiguous track range from multi-output device to single-input target (omits single target input)
         self.app.connect("Digitakt", "Track 2", "Time Factor", "Main L")
@@ -844,19 +832,19 @@ class TestPatcherUI(unittest.TestCase):
         self.app.connect("Digitakt", "Track 4", "Time Factor", "Main L")
         conns_range = self.app.patcher.get_connections_between("Digitakt", "Time Factor")
         label_range = self.widget._format_aggregated_connection_label(conns_range)
-        self.assertEqual(label_range, "Tracks 2–4")
+        self.assertEqual(label_range, "Tracks 2–4 →")
 
         # 2. Non-contiguous tracks from multi-output device to single-input target (omits single target input)
         self.app.connect("Digitakt", "Track 1", "Main LR", "Main LR")
         self.app.connect("Digitakt", "Track 3", "Main LR", "Main LR")
         conns_noncontig = self.app.patcher.get_connections_between("Digitakt", "Main LR")
         label_noncontig = self.widget._format_aggregated_connection_label(conns_noncontig)
-        self.assertEqual(label_noncontig, "Tracks 1, 3")
+        self.assertEqual(label_noncontig, "Tracks 1, 3 →")
 
         # 3. Single connection cases:
         # 3a. Multi-output -> Single-input: omits target port
         conn_dt_mlr = [conns_noncontig[0]]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_dt_mlr), "Track 1")
+        self.assertEqual(self.widget._format_aggregated_connection_label(conn_dt_mlr), "Track 1 →")
 
         # 3b. Single-output -> Single-input: omits both ports (empty label)
         self.app.connect("Microphone", "Out", "Main LR", "Main LR")
@@ -866,14 +854,18 @@ class TestPatcherUI(unittest.TestCase):
         # 3c. Single-output -> Multi-input: omits source port
         inst_single_src = AudioInstrument(name="DevSingle", outputs=[AudioPort(name="Out", left="s1")])
         inst_multi_tgt = AudioInstrument(name="DevMultiTgt", inputs=[AudioPort(name="In1", left="t1"), AudioPort(name="In2", left="t2")])
-        conn_single_to_multi = [AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_tgt, inst_multi_tgt.inputs[0])]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_single_to_multi), "In1")
+        conn_single_to_multi = [AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_tgt, inst_multi_tgt.inputs[1])]
+        self.assertEqual(self.widget._format_aggregated_connection_label(conn_single_to_multi), "→ In2")
 
         # 3d. Multi-output -> Multi-input: includes both ports
         inst_a = AudioInstrument(name="DevA", outputs=[AudioPort(name="OutA", left="a1"), AudioPort(name="OutB", left="a2")])
         inst_b = AudioInstrument(name="DevB", inputs=[AudioPort(name="InX", left="b1"), AudioPort(name="InY", left="b2")])
-        conn_multi_to_multi = [AudioConnection(inst_a, inst_a.outputs[0], inst_b, inst_b.inputs[0])]
-        self.assertEqual(self.widget._format_aggregated_connection_label(conn_multi_to_multi), "OutA → InX")
+        conn_multi_to_multi = [AudioConnection(inst_a, inst_a.outputs[1], inst_b, inst_b.inputs[1])]
+        self.assertEqual(self.widget._format_aggregated_connection_label(conn_multi_to_multi), "OutB → InY")
+
+        # 3e. A single connection between default ports needs no label, even between multi-port devices
+        conn_defaults = [AudioConnection(inst_a, inst_a.outputs[0], inst_b, inst_b.inputs[0])]
+        self.assertEqual(self.widget._format_aggregated_connection_label(conn_defaults), "")
 
         # 4. Multiline formatting for multiple discrete connections without common pattern between multi-port devices
         conns_multiline = [
@@ -890,7 +882,7 @@ class TestPatcherUI(unittest.TestCase):
             AudioConnection(inst_single_src, inst_single_src.outputs[0], inst_multi_in, inst_multi_in.inputs[1]),
         ]
         label_single_to_multi = self.widget._format_aggregated_connection_label(conns_single_to_multi_bundle)
-        self.assertEqual(label_single_to_multi, "Inputs 1–2")
+        self.assertEqual(label_single_to_multi, "→ Inputs 1–2")
 
         # 6. Fallback cable count for large arbitrary bundles
         conns_large = [

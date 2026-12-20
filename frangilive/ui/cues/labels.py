@@ -2,13 +2,7 @@
 from dataclasses import dataclass
 
 from frangilive.cues.domain.cue import Cue
-from frangilive.cues.domain.cue_action import (
-    ApplyAudioPatch,
-    CueAction,
-    SendMidiProgramChange,
-    SetTempo,
-    StateKey,
-)
+from frangilive.cues.domain.cue_action import ApplyAudioPatch, CueAction, SendMidiProgramChange, SetTempo, StateKey
 
 PATCH_ICON = "plug"  # pyside6helpers icon names
 TEMPO_ICON = "metronome"

@@ -1,12 +1,11 @@
 import json
 from dataclasses import asdict
-from importlib.resources import files, as_file
+from importlib.resources import as_file, files
 
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
-from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.domain.device_library import DeviceLibrary
-
+from frangilive.devices.domain.midi_port import MidiPort
 
 if __name__ == "__main__":
     device_library = DeviceLibrary(

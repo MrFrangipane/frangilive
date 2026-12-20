@@ -1,4 +1,4 @@
 from .audio_connection import AudioConnection, AudioConnectionSnapshot
-from .patcher import Patcher, CyclicConnectionError
+from .patcher import CyclicConnectionError, Patcher
 
-__all__ = ["AudioConnection", "AudioConnectionSnapshot", "Patcher", "CyclicConnectionError"]
+__all__ = ["AudioConnection", "AudioConnectionSnapshot", "CyclicConnectionError", "Patcher"]

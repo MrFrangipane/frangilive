@@ -1,5 +1,6 @@
 import json
 import unittest
+from dataclasses import FrozenInstanceError
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
@@ -21,13 +22,13 @@ from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 from frangilive.midi.domain.midi_clock import MidiClock
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection, AudioConnectionSnapshot
 from frangilive.patcher.domain.patcher import Patcher
+from tests.device_fixtures import FixtureDeviceRepository
 
 
 class _Fixture(unittest.TestCase):
@@ -209,7 +210,7 @@ class TestCueList(_Fixture):
         self.assertIsNone(self.cue_list.remove_cue(0))
 
     def test_removing_live_last_cue_falls_back_to_previous(self):
-        a, b = self.add("A"), self.add("B")
+        a, _ = self.add("A"), self.add("B")
         self.cue_list.jump(1)
         self.cue_list.remove_cue(1)
         self.assertIs(self.cue_list.live_cue, a)
@@ -401,8 +402,8 @@ class TestSnapshots(_Fixture):
         legacy_data = {key: value for key, value in data.items() if key != "level_db"}
         self.assertEqual(AudioConnectionSnapshot.from_dict(legacy_data), snapshot)
         self.assertEqual(snapshot.to_connection(self.library), self.conn1)
-        with self.assertRaises(Exception):
-            setattr(snapshot, "source_instrument", "Other")
+        with self.assertRaises(FrozenInstanceError):
+            snapshot.source_instrument = "Other"
 
     def test_cue_snapshot_roundtrip(self):
         cue = Cue(name="Solo", actions=[ApplyAudioPatch((self.conn1, self.conn2)), SetTempo(128),
@@ -417,8 +418,8 @@ class TestSnapshots(_Fixture):
         restored = CueSnapshot.from_dict(data).to_cue(self.library)
         self.assertEqual(restored.id, cue.id)
         self.assertEqual(restored.actions, cue.actions)
-        with self.assertRaises(Exception):
-            setattr(snapshot, "name", "Mutated")
+        with self.assertRaises(FrozenInstanceError):
+            snapshot.name = "Mutated"
 
     def test_legacy_cue_becomes_a_patch_action(self):
         data = {"name": "Old", "connections": [self.conn1.to_snapshot().to_dict()]}
@@ -467,8 +468,8 @@ class TestSnapshots(_Fixture):
         self.assertEqual(restored[0].actions, [ApplyAudioPatch((self.conn1,))])
         self.assertEqual((restored.live_index, restored.standby_index), (0, 0))
         self.assertEqual(restored.midi_clock.bpm, 98.0)
-        with self.assertRaises(Exception):
-            setattr(snapshot, "live_index", 1)
+        with self.assertRaises(FrozenInstanceError):
+            snapshot.live_index = 1
 
     def test_legacy_current_index_becomes_live_and_standby(self):
         cues = [{"name": n, "connections": []} for n in "ABC"]
@@ -503,7 +504,7 @@ class TestSnapshots(_Fixture):
 class TestAppCueMethods(unittest.TestCase):
     def test_frangilive_app_cue_methods(self):
         app = FrangiliveApp(
-            device_repo=JsonDeviceRepository(),
+            device_repo=FixtureDeviceRepository(),
             audio_router=MockAudioSystem(),
             audio_engine=MockAudioSystem(),
             auto_save_cues_on_exit=False,

@@ -1,6 +1,5 @@
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QDial, QFrame, QLabel, QVBoxLayout, QWidget
-
 from pyside6helpers.css import set_style_property
 
 _DIAL_SIZE = 200

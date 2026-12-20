@@ -1,5 +1,5 @@
-import os
 import unittest
+
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -8,18 +8,23 @@ from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPatch, SetTempo, program_change_key
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.cue_editor_widget import AUDIO_EDITOR, MIDI_EDITOR, CueEditorWidget
 from frangilive.ui.cues.cue_widget import (
-    BADGES_ROLE, COLOR_ROLE, HOLD_ROLE, LIVE_ROLE, MODIFIED_ROLE, STANDBY_ROLE, TITLE_ROLE, CueWidget,
+    BADGES_ROLE,
+    COLOR_ROLE,
+    HOLD_ROLE,
+    LIVE_ROLE,
+    MODIFIED_ROLE,
+    STANDBY_ROLE,
+    TITLE_ROLE,
+    CueWidget,
 )
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
-
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from tests.device_fixtures import FixtureDeviceRepository
 
 
 class _Base(unittest.TestCase):
@@ -32,7 +37,7 @@ class _Base(unittest.TestCase):
         self.mock_audio = MockAudioSystem()
         self.clock = MockMidiClock()
         self.app = FrangiliveApp(
-            device_repo=JsonDeviceRepository(),
+            device_repo=FixtureDeviceRepository(),
             audio_router=self.mock_audio,
             audio_engine=self.mock_audio,
             auto_save_cues_on_exit=False,
@@ -61,7 +66,6 @@ class TestCueUI(_Base):
         self.assertEqual(len(self.app.cue_list), 0)
         self.assertEqual(self.cue_widget._cue_list_widget.count(), 0)
         self.assertFalse(self.cue_widget._btn_go.isEnabled())
-        self.assertEqual(self.cue_widget._next_label.text(), "No cues")
 
     def test_new_cue_through_capture_panel(self):
         self.connect_digitakt()
@@ -110,15 +114,13 @@ class TestCueUI(_Base):
         self.assertEqual([r.data(STANDBY_ROLE) for r in rows], [False, True])
         self.assertTrue(rows[0].text().startswith("1. Cue 1"))
         self.assertTrue(rows[0].text().endswith("(live)"))
-        self.assertEqual(self.cue_widget._next_label.text(), "Next: 2. Cue 2")
-        self.assertEqual(self.cue_widget._next_badges.badges, CueBadges(cables=0, bpm=120.0))
+        self.assertTrue(self.cue_widget._btn_go.isEnabled())
 
         self.cue_widget._btn_go.click()
         self.assertEqual(self.app.cue_list.live_index, 1)
         self.assertIsNone(self.app.cue_list.standby_index)
         self.assertEqual(len(self.app.patcher.connections), 0)
-        self.assertFalse(self.cue_widget._btn_go.isEnabled())
-        self.assertEqual(self.cue_widget._next_label.text(), "Next: end of list")
+        self.assertFalse(self.cue_widget._btn_go.isEnabled())  # End of list
 
         self.cue_widget._btn_prev.click()
         self.assertEqual(self.app.cue_list.live_index, 0)
@@ -415,12 +417,15 @@ class TestCueEditorUI(_Base):
         popup.close()
         self.editor.close()
 
-    def test_program_value_opens_dial_but_channel_does_not(self):
+    def test_program_and_channel_values_open_dials(self):
         self.editor.add_program_change("Digitakt")
         self.editor.show()
         row = self.editor.row(2)
         QTest.mouseClick(row.steppers["channel"]._label, Qt.MouseButton.LeftButton)
-        self.assertIsNone(row.steppers["channel"].dial_popup)  # 16 values: -/+ is quicker
+        channel_popup = row.steppers["channel"].dial_popup  # 16 values: more than DIAL_MIN_RANGE
+        self.assertTrue(channel_popup.isVisible())
+        self.assertEqual((channel_popup.dial.minimum(), channel_popup.dial.maximum()), (1, 16))
+        channel_popup.close()
         QTest.mouseClick(row.steppers["program"]._label, Qt.MouseButton.LeftButton)
         popup = row.steppers["program"].dial_popup
         self.assertTrue(popup.isVisible())

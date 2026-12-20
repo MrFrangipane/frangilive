@@ -18,15 +18,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
 from frangilive.cues.domain.cue import CueColor
 from frangilive.cues.domain.cue_action import StateKey
 from frangilive.ui import icons
+from frangilive.ui.cues.badges import BadgeColumns, paint_badges
 from frangilive.ui.cues.colors import cue_color
-from frangilive.ui.cues.badges import BadgeColumns, CueBadgesWidget, paint_badges
 from frangilive.ui.cues.labels import CueBadges, cue_badges, cue_row_text, cue_title, key_icon, key_label
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, GUTTER
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget

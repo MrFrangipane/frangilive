@@ -12,8 +12,8 @@ try:
 except ImportError:
     jack = None
 
-from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
+from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 
 _logger = logging.getLogger(__name__)
 _APLAY_CARD_RE = re.compile(r"^card\s+(\d+):\s+([^\s]+)\s+\[([^\]]+)\]", re.MULTILINE)
@@ -21,7 +21,7 @@ _APLAY_CARD_RE = re.compile(r"^card\s+(\d+):\s+([^\s]+)\s+\[([^\]]+)\]", re.MULT
 
 class JackAudioSystem(AudioRouterGateway, AudioEngineGateway):
     def __init__(self):
-        self._jack_client: jack.Client | None = None if jack else None
+        self._jack_client: jack.Client | None = None
         self._hardware_name: str | None = None
         self._jack_control_command = ["jack_control"]
         self._sources = {}

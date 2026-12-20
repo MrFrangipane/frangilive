@@ -1,9 +1,10 @@
 
-import sys
-import os
 import json
-from PySide6.QtGui import QPainter, QColor, QBrush, QPen, QFont
-from PySide6.QtCore import Qt, QRectF, QPointF, QSize
+import os
+import sys
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import QApplication
 
@@ -287,28 +288,29 @@ if __name__ == "__main__":
     with open(devices_path, "r") as f:
         devices_data = json.load(f)
     
+    # By icon file, not device name: renaming a device in the library must not lose its icon
     generators = {
-        "Syntakt": generate_syntakt_icon,
-        "Digitakt": generate_digitakt_icon,
-        "Digitone": generate_digitone_icon,
-        "Microphone": generate_microphone_icon,
-        "Main LR": generate_main_lr_icon,
-        "MF-101": generate_mf101_icon,
-        "MuRF": generate_murf_icon,
-        "Time Factor": generate_time_factor_icon,
-        "Big Sky": generate_big_sky_icon,
+        "syntakt.svg": generate_syntakt_icon,
+        "digitakt.svg": generate_digitakt_icon,
+        "digitone.svg": generate_digitone_icon,
+        "microphone.svg": generate_microphone_icon,
+        "main_lr.svg": generate_main_lr_icon,
+        "mf-101.svg": generate_mf101_icon,
+        "murf.svg": generate_murf_icon,
+        "time_factor.svg": generate_time_factor_icon,
+        "big_sky.svg": generate_big_sky_icon,
     }
-    
+
     for instrument in devices_data.get("audio_instruments", []):
         name = instrument.get("name")
-        if name in generators:
-            icon_name = instrument.get("icon_name")
-            if icon_name and icon_name.endswith(".svg"):
-                filename = icon_name
-            else:
-                filename = name.lower().replace(" ", "_") + ".svg"
+        icon_name = instrument.get("icon_name")
+        if icon_name and icon_name.endswith(".svg"):
+            filename = icon_name
+        else:
+            filename = name.lower().replace(" ", "_") + ".svg"
+        if filename in generators:
             path = os.path.join(icons_dir, filename)
-            generators[name](path)
+            generators[filename](path)
             print(f"Generated icon for {name} at {path}")
         else:
-            print(f"No generator found for {name}")
+            print(f"No generator found for {name} ({filename})")

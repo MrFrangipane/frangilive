@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import tempfile
 import unittest
@@ -25,8 +24,6 @@ from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
 from frangilive.ui.midi.transport_bar import TransportBar
-
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 
 def _pattern(name: str) -> str:

@@ -1,6 +1,5 @@
 from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
-
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp

@@ -1,11 +1,12 @@
 import unittest
+
+from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
-from frangilive.patcher.domain.audio_connection import AudioConnection
-from frangilive.patcher.domain.patcher import Patcher, CyclicConnectionError
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
-from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
+from frangilive.patcher.domain.audio_connection import AudioConnection
+from frangilive.patcher.domain.patcher import CyclicConnectionError, Patcher
 
 
 class TestPatcherAcyclicity(unittest.TestCase):

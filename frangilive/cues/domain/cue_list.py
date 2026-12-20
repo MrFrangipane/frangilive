@@ -1,13 +1,15 @@
 from __future__ import annotations
+
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterator
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
-from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot
 from frangilive.cues.domain.cue import Cue, CueSnapshot, new_cue_id
 from frangilive.cues.domain.cue_action import CueAction, StateKey
+from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot
 
 
 @dataclass(frozen=True)
@@ -16,7 +18,7 @@ class CueListSnapshot:
     cues: tuple[CueSnapshot, ...] = ()
     live_index: int | None = None
     standby_index: int | None = None
-    midi_clock: MidiClockSnapshot = MidiClockSnapshot()
+    midi_clock: MidiClockSnapshot = field(default_factory=MidiClockSnapshot)
 
     def to_dict(self) -> dict[str, Any]:
         return {

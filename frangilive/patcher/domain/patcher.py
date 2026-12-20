@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
-from .audio_connection import AudioConnection
+
 from frangilive.devices.domain.device_library import DeviceLibrary
+
+from .audio_connection import AudioConnection
 
 
 class CyclicConnectionError(ValueError):
     """Raised when adding an audio connection would create a cycle in the connection graph."""
-    pass
 
 
 @dataclass
@@ -69,16 +70,14 @@ class Patcher:
                 st = state.get(neighbor, 0)
                 if st == 1:
                     return False
-                if st == 0:
-                    if not dfs(neighbor):
-                        return False
+                if st == 0 and not dfs(neighbor):
+                    return False
             state[node] = 2
             return True
 
         for node in nodes:
-            if state.get(node, 0) == 0:
-                if not dfs(node):
-                    return True
+            if state.get(node, 0) == 0 and not dfs(node):
+                return True
 
         return False
 
@@ -127,15 +126,13 @@ class Patcher:
                 st = state.get(neighbor, 0)
                 if st == 1:
                     return False
-                if st == 0:
-                    if not dfs(neighbor):
-                        return False
+                if st == 0 and not dfs(neighbor):
+                    return False
             state[node] = 2
             return True
 
         for node in nodes:
-            if state.get(node, 0) == 0:
-                if not dfs(node):
-                    return False
+            if state.get(node, 0) == 0 and not dfs(node):
+                return False
 
         return True

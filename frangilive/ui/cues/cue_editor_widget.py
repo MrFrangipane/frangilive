@@ -29,9 +29,9 @@ from frangilive.cues.domain.cue_action import (
 )
 from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
 from frangilive.ui import icons
-from frangilive.ui.metrics import GUTTER
 from frangilive.ui.cues.colors import NO_COLOR_LABEL, swatch_icon, swatch_pixmap
 from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_ICON, TEMPO_ICON, action_icon, action_summary, key_text
+from frangilive.ui.metrics import GUTTER
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 

@@ -189,9 +189,9 @@ class MatrixRoutingTest(unittest.TestCase):
         client = Mock()
         client.get_all_connections.return_value = []
         self.system._jack_client = client
-        with patch("frangilive.audio.infrastructure.jack_audio_system.jack", SimpleNamespace(JackError=Exception)):
-            with self.assertLogs("frangilive.audio.infrastructure.jack_audio_system", level="WARNING") as logs:
-                self.system._wire_ports()
+        with (patch("frangilive.audio.infrastructure.jack_audio_system.jack", SimpleNamespace(JackError=Exception)),
+              self.assertLogs("frangilive.audio.infrastructure.jack_audio_system", level="WARNING") as logs):
+            self.system._wire_ports()
         self.assertIn("source:1", " ".join(logs.output))
         self.assertIn("sink:1", " ".join(logs.output))
 

@@ -3,7 +3,6 @@ import math
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainterPath, QPainterPathStroker
 
-
 MIN_CABLE_LENGTH = 8.0
 
 

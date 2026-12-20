@@ -1,29 +1,26 @@
 import os
 import tempfile
 import unittest
-from importlib.resources import files, as_file
+from importlib.resources import as_file, files
 
-from PySide6.QtCore import QRectF, QSize
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QImage
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
-from frangilive.patcher.domain.patcher import Patcher
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from scripts.generate_icons import (
-    generate_icon,
-    generate_syntakt_icon,
+    generate_big_sky_icon,
     generate_digitakt_icon,
     generate_digitone_icon,
-    generate_microphone_icon,
     generate_main_lr_icon,
     generate_mf101_icon,
+    generate_microphone_icon,
     generate_murf_icon,
+    generate_syntakt_icon,
     generate_time_factor_icon,
-    generate_big_sky_icon,
 )
 
 

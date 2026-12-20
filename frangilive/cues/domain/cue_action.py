@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Union
+from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
@@ -122,7 +122,7 @@ class SendMidiProgramChange(CueActionBase):
 
 
 # Room for: SendMidiControlChange (state key ("cc", device, channel, cc)), StartTransport, StopTransport, Wait
-CueAction = Union[ApplyAudioPatch, SetTempo, SendMidiProgramChange]
+CueAction = ApplyAudioPatch | SetTempo | SendMidiProgramChange
 
 
 # -----------------------------------------------------------------------------
@@ -192,7 +192,7 @@ class ProgramChangeSnapshot:
         return SendMidiProgramChange.for_instrument(instrument, self.channel, self.program, self.port)
 
 
-CueActionSnapshot = Union[AudioPatchSnapshot, TempoSnapshot, ProgramChangeSnapshot]
+CueActionSnapshot = AudioPatchSnapshot | TempoSnapshot | ProgramChangeSnapshot
 
 _SNAPSHOT_TYPES: dict[str, type] = {
     AudioPatchSnapshot.TYPE: AudioPatchSnapshot,

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+
 from .audio_instrument import AudioInstrument
 
 

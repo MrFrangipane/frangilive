@@ -1,6 +1,5 @@
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
-
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
@@ -85,9 +84,9 @@ class AudioWirePanel(WirePanel):
             self._canvas.refresh()  # Puts the combos back
 
     def _set_level(self, value: int) -> None:
-        if self._canvas.selected_connection() is not None:
-            if self._app.set_connection_level(*self._canvas.selected_key, value / 10.0):
-                self.connectionChanged.emit()
+        if (self._canvas.selected_connection() is not None
+                and self._app.set_connection_level(*self._canvas.selected_key, value / 10.0)):
+            self.connectionChanged.emit()
         self._canvas.refresh()
 
     def _delete(self) -> None:

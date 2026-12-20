@@ -3,16 +3,7 @@ import re
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import (
-    QColor,
-    QFont,
-    QBrush,
-    QPainter,
-    QPainterPath,
-    QPen,
-    QPolygonF,
-    QImage,
-)
+from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 
 from frangilive.ui.metrics import CANVAS_RADIUS
@@ -21,8 +12,6 @@ from frangilive.ui.patcher.geometry import (
     find_non_overlapping_label_rect,
     node_shape,
     path_end_tangent_angle,
-    path_endpoints,
-    path_midpoint,
 )
 
 if TYPE_CHECKING:
@@ -184,9 +173,9 @@ class PatcherPainterMixin:
         if all(sp == src_ports[0] for sp in src_ports):
             return f"{src_ports[0]} → {tgt_summary}"
 
-        if ("," not in src_summary or len(src_ports) <= 2) and ("," not in tgt_summary or len(tgt_ports) <= 2):
-            if "–" in src_summary or "–" in tgt_summary or "/" in src_summary or "/" in tgt_summary:
-                return f"{src_summary} → {tgt_summary}"
+        if (("," not in src_summary or len(src_ports) <= 2) and ("," not in tgt_summary or len(tgt_ports) <= 2)
+                and ("–" in src_summary or "–" in tgt_summary or "/" in src_summary or "/" in tgt_summary)):
+            return f"{src_summary} → {tgt_summary}"
 
         if len(connections) <= 3:
             return "\n".join(f"{c.source_port.name} → {c.target_port.name}" for c in connections)
@@ -195,7 +184,7 @@ class PatcherPainterMixin:
 
     def _draw_connection_arrows(self, painter: QPainter, node_rects: dict[str, QRectF]):
         """Draws directed arrows for all active connections in patcher."""
-        pair_connections: dict[tuple[str, str], list["AudioConnection"]] = {}
+        pair_connections: dict[tuple[str, str], list[AudioConnection]] = {}
         for conn in self._patcher.connections:
             src_name = conn.source_instrument.name
             tgt_name = conn.target_instrument.name

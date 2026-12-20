@@ -26,3 +26,22 @@ pi = [
 
 [tool.uv.sources]
 python-helpers = { git = "https://github.com/MrFrangipane/python-helpers", branch = "main" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The repository root, for `scripts` and `tests.device_fixtures`
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Broad `except Exception` blocks are deliberate: at JACK, Overwitch, a2j and cue file boundaries the app logs and
+# carries on rather than crash during a show.
+ignore = ["BLE001"]

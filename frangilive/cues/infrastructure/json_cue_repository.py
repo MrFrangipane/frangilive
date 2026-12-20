@@ -2,9 +2,9 @@ import json
 import logging
 from pathlib import Path
 
-from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
 from frangilive.cues.interfaces.cue_repository import CueRepository
+from frangilive.devices.domain.device_library import DeviceLibrary
 
 logger = logging.getLogger(__name__)
 

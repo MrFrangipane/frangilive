@@ -1,8 +1,10 @@
 from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, NewType
-import uuid
+from typing import TYPE_CHECKING, Any, NewType
 
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary

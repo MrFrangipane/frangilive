@@ -1,22 +1,21 @@
 import atexit
 from collections.abc import Iterable
 
-from frangilive.patcher.domain.patcher import Patcher
+from frangilive.audio.application.manage_audio_engine import ManageAudioEngineUseCase
+from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
+from frangilive.audio.interfaces.audio_router import AudioRouterGateway
+from frangilive.cues.application.manage_cues import ManageCuesUseCase
 from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import CueAction, StateKey
 from frangilive.cues.domain.cue_list import CueList
-from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
+from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.devices.interfaces.device_repository import DeviceRepository
-from frangilive.audio.interfaces.audio_router import AudioRouterGateway
-from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
-from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
-from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
-
-from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
-from frangilive.cues.application.manage_cues import ManageCuesUseCase
-from frangilive.audio.application.manage_audio_engine import ManageAudioEngineUseCase
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
+from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
+from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
+from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
+from frangilive.patcher.domain.patcher import Patcher
 
 
 class FrangiliveApp:

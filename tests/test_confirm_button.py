@@ -1,12 +1,10 @@
-import os
 import unittest
+
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from frangilive.ui.widgets import ConfirmButton
-
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 
 class TestConfirmButton(unittest.TestCase):

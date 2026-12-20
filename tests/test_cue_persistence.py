@@ -1,5 +1,4 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,8 +13,8 @@ from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from tests.device_fixtures import FixtureDeviceRepository
 
 
 class TestCuePersistence(unittest.TestCase):
@@ -133,10 +132,10 @@ class TestCuePersistence(unittest.TestCase):
         # 1. Pre-save a cue list with an active patch
         repo = JsonCueRepository(file_path=self.cues_json_path)
 
-        device_repo = JsonDeviceRepository()
-        real_library = device_repo.load_library()
-        digitakt = real_library.get_instrument("Digitakt")
-        main_lr = real_library.get_instrument("Main LR")
+        device_repo = FixtureDeviceRepository()
+        library = device_repo.load_library()
+        digitakt = library.get_instrument("Digitakt")
+        main_lr = library.get_instrument("Main LR")
 
         conn = AudioConnection(
             source_instrument=digitakt,
@@ -171,7 +170,7 @@ class TestCuePersistence(unittest.TestCase):
     def test_app_save_and_reopen(self):
         repo = JsonCueRepository(file_path=self.cues_json_path)
         mock_audio = MockAudioSystem()
-        device_repo = JsonDeviceRepository()
+        device_repo = FixtureDeviceRepository()
 
         # Instance 1: Create cue and save
         app1 = FrangiliveApp(
@@ -202,7 +201,7 @@ class TestCuePersistence(unittest.TestCase):
     def test_recalled_tempo_is_not_saved_as_project_tempo(self):
         repo = JsonCueRepository(file_path=self.cues_json_path)
         mock_audio = MockAudioSystem()
-        app = FrangiliveApp(device_repo=JsonDeviceRepository(), audio_router=mock_audio, audio_engine=mock_audio,
+        app = FrangiliveApp(device_repo=FixtureDeviceRepository(), audio_router=mock_audio, audio_engine=mock_audio,
                             cue_repo=repo, auto_save_cues_on_exit=False)
         app.cue_list.add_cue(Cue(name="Fast", actions=[SetTempo(150)]))
         app.go()

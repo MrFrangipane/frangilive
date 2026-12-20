@@ -1,7 +1,7 @@
 import logging
 
-from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
+from frangilive.audio.interfaces.audio_router import AudioRouterGateway
 
 _logger = logging.getLogger(__name__)
 

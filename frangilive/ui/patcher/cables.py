@@ -1,4 +1,4 @@
-from PySide6.QtGui import QPainter, Qt
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
 

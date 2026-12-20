@@ -2,13 +2,12 @@ import logging
 import sys
 
 from PySide6.QtWidgets import QApplication
-from pyside6helpers.main_window import MainWindow
 from pyside6helpers import css
+from pyside6helpers.main_window import MainWindow
 
-from frangilive.resources import APP_STYLESHEET, THEME
-
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.app import FrangiliveApp
+from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
+from frangilive.resources import APP_STYLESHEET, THEME
 
 if sys.platform == "linux":
     from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
@@ -22,7 +21,6 @@ else:
     midi_clock = MockMidiClock()
 
 from frangilive.ui.main_widget import MainWidget
-
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)

@@ -1,0 +1,142 @@
+# Architecture
+
+Frangilive is a PySide6 application that drives two small native JACK clients written in C. Python owns the model, persistence and UI; the native processes do the realtime work (audio mixing, MIDI clock) and are controlled over a line-based stdin/stdout protocol.
+
+```
+ui (PySide6 widgets)
+  │
+  ▼
+FrangiliveApp (frangilive/app.py): facade, composition of the use cases
+  │
+  ▼
+application: ManageConnections · ManageCues · ManageMidiClock · ManageAudioEngine
+  │                                  │
+  ▼ mutates                          ▼ calls
+domain: Patcher, CueList,          interfaces: AudioRouterGateway, AudioEngineGateway,
+        MidiClock, DeviceLibrary               MidiClockGateway, DeviceRepository, CueRepository
+                                     ▲ implemented by
+                                   infrastructure: Jack* | Mock* | Json*
+                                     │
+                                     │ stdin/stdout, one line per command
+                     ┌───────────────┴───────────────┐
+                     ▼                               ▼
+             native/jack-matrix              native/midi-clock
+             (audio routing matrix)          (clock, transport, program changes)
+```
+
+## Bounded contexts
+
+Each top-level package under `frangilive/` is a bounded context with its own model:
+
+| Context | Responsibility | Key types |
+|---|---|---|
+| `devices` | The rig: instruments, their audio ports (JACK port names, mono or stereo) and MIDI inputs (JACK port name patterns). Read-only at runtime. | `DeviceLibrary`, `AudioInstrument`, `AudioPort`, `MidiPort` |
+| `patcher` | The audio patch: connections between instrument ports, with a level in dB. The connection graph is kept acyclic. | `Patcher`, `AudioConnection`, `ManageConnectionsUseCase` |
+| `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
+| `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
+| `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`. | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
+| `ui` | PySide6 widgets: Audio (patcher), MIDI (clock) and Cue (editor) contexts, the transport bar, the cue sidebar. | `MainWidget`, `PatcherWidget`, `CueWidget` |
+
+Dependencies point from `cues` to `patcher`, `midi` and `devices`, and from everything to `devices`. Nothing depends on `ui`.
+
+## Layers
+
+Inside a context, packages follow the same layering (not every context has every layer):
+
+- **`domain/`**: plain dataclasses and rules, no I/O and no Qt. Mutable entities (`Cue`, `CueList`, `Patcher`, `MidiClock`) and frozen value objects (`AudioPort`, `MidiPort`, `AudioConnection`, actions, snapshots).
+- **`application/`**: use cases (`Manage*UseCase`). They mutate the domain and call gateways, keeping both in step (for example `ManageConnectionsUseCase.apply_connections` validates the new patch, then sends the matrix routes).
+- **`interfaces/`**: abstract gateways and repositories (`ABC`s) that the application layer depends on.
+- **`infrastructure/`**: implementations. `Jack*` talk to JACK and the native processes (Linux only), `Mock*` log and record calls (other platforms, tests), `Json*` read and write files.
+
+## Composition root
+
+`frangilive/ui/__main__.py` is the composition root (`python -m frangilive.ui`, also the PyInstaller entry point):
+
+1. Picks the gateways by platform: `JackAudioSystem` + `JackMidiClock` on Linux, `MockAudioSystem` + `MockMidiClock` elsewhere.
+2. Builds `FrangiliveApp` with `JsonDeviceRepository` (reads the generated `frangilive/resources/devices.json`). The cue repository defaults to `JsonCueRepository("cues.json")`, relative to the working directory.
+3. Starts the audio engine (JACK on the interface matching "Fireface", 128 frames), clears the matrix, starts the MIDI clock, then recalls the live cue once outputs exist (program changes sent before were dropped).
+4. Creates the `QApplication`, loads the theme, shows `MainWidget` (fullscreen on Linux, 1024×600 window elsewhere), and saves cues on quit.
+
+`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the facade the UI calls: `connect`, `go`, `save_live_cue`, `set_midi_bpm`, and so on. A few widgets read a use case directly (`app.manage_midi_clock.bpm`, for example). It also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
+
+Tests build `FrangiliveApp` the same way with mocks, a fixed device library (`tests/device_fixtures.py`) and a temporary or disabled cue repository.
+
+## Native processes
+
+Both live in `native/` (C11, JACK; see [native/README.md](native/README.md) for the full reference) and are built with `make -C native`. Python starts them with `subprocess.Popen` from `<root>/native/<binary>`, where `<root>` is the repository or the extracted release (PyInstaller adds both binaries under `native/`).
+
+### Protocol
+
+Both use the same protocol:
+
+- Python writes one newline-terminated ASCII command to stdin, flushes, and reads exactly one response line from stdout. Calls are synchronous: `JackMidiClock` serialises them with a lock.
+- `OK` acknowledges the command; anything else (`ERR invalid command`, `ERR busy`, `ERR line too long`, or EOF if the process died) makes the gateway raise `RuntimeError`.
+- The first command doubles as a readiness handshake: its `OK` means the JACK ports are registered.
+- `QUIT` or closing stdin ends the process. On stop, the gateway closes stdin and waits up to 3 s before killing it.
+- Diagnostics go to stderr, which is inherited (it ends up in the app's console).
+
+### `jack-matrix`: audio routing
+
+`JackAudioSystem.configure_ports` numbers every distinct JACK port in the device library: sources (instrument outputs) become matrix inputs `in_N`, targets (instrument inputs) become outputs `out_N`, at most 128 of each. Once started, a worker thread connects each physical port to its matrix port every second, so devices that appear later (USB, Overwitch) get wired.
+
+A patch change is sent as one atomic `MATRIX in,out[,gain] ...` command listing every route; the gain is linear, converted from the connection's `level_db`. `SET in out 0|1` toggles a single route. The matrix fades changed routes (5 ms by default) at a block boundary, so a cue change is click-free and all routes switch together. Stereo/mono expansion (L→L/R→R, L+R→mono, mono→both) happens in `ManageConnectionsUseCase` before the gateway sees the routes.
+
+### `midi-clock`: MIDI clock
+
+`ManageMidiClockUseCase` collects the distinct MIDI port patterns of the library (for example `Elektron Digitakt MIDI`, `Fireface*Port 1`); `JackMidiClock` creates one output `out_N` per pattern and reconnects each output to the JACK MIDI input matching its pattern every second (USB devices go through `a2jmidid`).
+
+| Command | Sent when |
+|---|---|
+| `BPM 120.0` | The live tempo changes (by hand, or by a cue) |
+| `OUTPUT n clock transport` | A device's clock/transport flags change; flags of devices sharing a pattern are OR-ed |
+| `START` / `STOP` | Transport buttons |
+| `PROGRAM n channel program` | A program change, from the MIDI context or a cue |
+
+The clock ticks continuously (24 PPQN), also while stopped, so devices follow tempo changes.
+
+## Cue state and snapshot model
+
+### Actions and state keys
+
+A `Cue` is an ordered list of typed actions (`frangilive/cues/domain/cue_action.py`):
+
+| Action | State key |
+|---|---|
+| `ApplyAudioPatch(connections)` | `("patch",)` |
+| `SetTempo(bpm)` | `("tempo",)` |
+| `SendMidiProgramChange(instrument, port, channel, program)` | `("pc", instrument_name, channel)` |
+
+State actions have a `state_key()`; event actions (planned: transport start/stop, waits) return `None`. Within a cue, the last action for a key wins; the editor warns about duplicates.
+
+### Positions, fire and recall
+
+`CueList` has two positions: **live** (what was last fired or recalled, `None` before the first GO) and **standby** (what GO fires next, `None` at the end). Selecting a cue only moves standby.
+
+- **Fire** (`go`): runs the standby cue's actions in list order, events included. Standby advances.
+- **Recall** (`jump_to_cue`, previous, first, deleting the live cue, startup): `CueList.resolve(index)` walks cues `0..index` and keeps the last action per state key, the *effective state* at that cue. It is applied in a fixed order (program changes, tempo, then patch) without events. A program change already sent is skipped, except at startup.
+
+### Live state, capture and modified indicator
+
+`ManageCuesUseCase.live_state()` describes what is playing as the same kind of state actions: the current patch, the live tempo, and the last program sent per (device, channel), whatever sent it. Comparing it with the effective state at the live cue gives the "modified" indicator (●). **Save** and **New** call `Cue.capture(live_state, keys)`: each chosen key either updates the cue's winning action in place or is appended, in apply order.
+
+Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by hand) and the **live tempo** (`ManageMidiClockUseCase.bpm`, which cues change). A tempo recalled by a cue is never saved as the project tempo.
+
+### Snapshots and persistence
+
+Domain objects reference library objects (`AudioInstrument`, `AudioPort`). For persistence each has an immutable **snapshot** that refers to devices and ports by name:
+
+```
+CueList ──to_snapshot()──▶ CueListSnapshot ──to_dict()──▶ cues.json
+        ◀─from_snapshot(library)──         ◀─from_dict()──
+```
+
+- `CueListSnapshot` holds the cues, `live_index`, `standby_index` and the `MidiClockSnapshot` (project tempo, clock targets).
+- `CueSnapshot` holds id, name, colour and action snapshots, each serialised with a `"type"` discriminator (`audio_patch`, `tempo`, `program_change`), registered in `_SNAPSHOT_TYPES`.
+- Loading resolves names against the current `DeviceLibrary`. Unknown action types, malformed actions and actions on devices or ports no longer in the library are skipped with a warning, so a rig change never prevents the cue file from loading.
+- Legacy formats are still read: cues with only `connections` (an audio patch), and a single `current_index` instead of live/standby.
+
+To add an action type: write the action and its snapshot, register the snapshot in `_SNAPSHOT_TYPES`, and handle it in `ManageCuesUseCase._execute()`.
+
+## Generated resources
+
+`frangilive/resources/devices.json` and `frangilive/resources/icons/*.svg` are git-ignored and generated by `scripts/make_device_library.py` (the rig definition) and `scripts/generate_icons.py`. CI generates them before packaging; `tests/conftest.py` generates them when missing.

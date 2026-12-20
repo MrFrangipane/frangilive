@@ -14,8 +14,8 @@ from frangilive.cues.domain.cue_action import (
 )
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
-from frangilive.patcher.domain.patcher import Patcher
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
+from frangilive.patcher.domain.patcher import Patcher
 
 _logger = logging.getLogger(__name__)
 

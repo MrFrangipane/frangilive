@@ -34,7 +34,7 @@ The interface name is currently fixed in the application, not configurable in th
 
 ### Overwitch
 
-Overwitch is needed for supported Elektron USB audio devices. For those devices, the repository's existing setup uses Overwitch 2.1. Install its build dependencies and build it separately from the packaged app:
+Overwitch is needed for supported Elektron USB audio devices. For those devices, the repository's existing setup uses Overwitch 2.2. Install its build dependencies and build it separately from the packaged app:
 
 ```bash
 sudo apt install git automake autoconf libtool libusb-1.0-0-dev libjack-jackd2-dev libsamplerate0-dev libsndfile1-dev autopoint gettext libsystemd-dev libjson-glib-dev build-essential pkg-config
@@ -88,9 +88,9 @@ Remove the `frangilive-app` directory and download a new release.
 rm -rf -d frangilive-app
 ```
 
-### Udpate and run script
+### Update and run script
 
-You can create a `~/update-and-run.sh` script with this content
+You can create a `~/update-and-run.sh` script with this content:
 
 ```bash
 #!/usr/bin/env bash
@@ -122,7 +122,7 @@ A cue is an ordered list of actions: an audio patch, a tempo, and MIDI program c
 - **Delete Cue** deletes the standby cue (the live one at the end of the list). **Empty Patch** clears the audio patch.
 - **Edit** / **Show** switches modes: Show leaves only **GO**, **< Previous** and cue selection, and makes the Cue editor read-only.
 
-The **Cue** context edits the standby cue: rename it, give it a colour (the swatch next to its name; shown as a stripe in the cue list), drag its actions to reorder them, remove them with ✕, adjust tempos, channels and programs with -/+, or add one with **+ Add action** (a patch or tempo is taken from what plays). When an action is set more than once, the last one wins and a warning says so. Tap an action to open the Audio or MIDI context.
+The **Cue** context edits the standby cue: rename it, give it a colour (the swatch next to its name, shown as a stripe in the cue list), drag its actions to reorder them, remove them with ✕, adjust tempos, channels and programs with -/+, or add one with **+ Add action** (a patch or tempo is taken from what plays). When an action is set more than once, the last one wins and a warning says so. Tap an action to open the Audio or MIDI context.
 
 A tempo recalled by a cue is not saved as the project tempo; setting the tempo by hand in the MIDI context is.
 
@@ -137,3 +137,63 @@ The MIDI inputs are:
 | Big Sky | Fireface MIDI DIN output 2 | `Fireface*Port 2` |
 
 USB MIDI devices reach JACK through the `a2jmidid` bridge, which the app enables at startup (`a2j_control --ehw --start`). Device ports are found by a pattern contained in their JACK MIDI input port name, where `*` matches any characters (see `jack_lsp`), and connected when they appear; a warning is logged if a pattern matches no port or several ports. Patterns are set in `scripts/make_device_library.py`.
+
+## Development
+
+You need Git, [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer (uv can install it). The app runs on Linux, Windows and macOS: only Linux drives JACK; elsewhere it runs with mock audio and MIDI gateways, which log what they would do. See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organised.
+
+### Set up
+
+```bash
+git clone https://github.com/MrFrangipane/frangilive.git
+cd frangilive
+uv sync
+```
+
+`uv sync` creates `.venv` with the app and the `dev` dependency group (pytest, ruff).
+
+### Generate resources
+
+The device library and its icons are generated, not committed. Generate them after cloning and whenever you change the rig in `scripts/make_device_library.py`:
+
+```bash
+uv run python -m scripts.make_device_library
+uv run python -m scripts.generate_icons
+```
+
+They are written to `frangilive/resources/devices.json` and `frangilive/resources/icons/`. On a Linux machine without a display, prefix the second command with `QT_QPA_PLATFORM=offscreen`.
+
+### Run
+
+```bash
+uv run python -m frangilive.ui
+```
+
+- **Windows / macOS**: the app opens in a 1024×600 window with `MockAudioSystem` and `MockMidiClock`. Nothing is routed or sent; the log shows what would be. Use this to work on the UI, cues and persistence.
+- **Linux**: the app runs fullscreen and uses JACK. Build the native clients first (`make -C native`, see [native/README.md](native/README.md)), and note that it stops and reconfigures the JACK server at startup (see [Set up a fresh Raspberry Pi](#set-up-a-fresh-raspberry-pi)).
+
+Cues are saved to `cues.json` in the working directory, so run it from a scratch directory if you do not want to touch a real cue file.
+
+### Test
+
+```bash
+uv run pytest
+```
+
+The Python tests need no display, JACK or audio hardware: Qt runs offscreen and `tests/conftest.py` generates the resources above if they are missing. Most tests use a fixed device library (`tests/device_fixtures.py`) instead of your rig, so editing `scripts/make_device_library.py` does not break them; the few that check the shipped `devices.json` and icons on purpose read the generated files.
+
+The native tests (matrix mixing and fades, MIDI clock timing and commands) run on Linux with a C11 compiler, `make`, `pkg-config` and the JACK development headers (`libjack-jackd2-dev`), but no running JACK server:
+
+```bash
+make -C native test
+```
+
+The **Build and release** workflow runs ruff and the Python tests on every pull request, and the native tests as part of the build.
+
+### Lint
+
+```bash
+uv run ruff check
+```
+
+CI fails on any finding; `uv run ruff check --fix` applies the safe fixes. The rules are ruff's defaults (version pinned in `uv.lock`) with the settings in `pyproject.toml`.

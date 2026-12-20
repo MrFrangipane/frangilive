@@ -1,18 +1,18 @@
 import json
-from importlib.resources import files, as_file
-from frangilive.devices.domain.audio_port import AudioPort
-from frangilive.devices.domain.midi_port import MidiPort
+from importlib.resources import as_file, files
+
 from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
+from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 
 
 class JsonDeviceRepository(DeviceRepository):
     def load_library(self) -> DeviceLibrary:
         resource_path = files("frangilive.resources").joinpath("devices.json")
-        with as_file(resource_path) as p:
-            with open(p, "r") as f:
-                data = json.load(f)
+        with as_file(resource_path) as p, open(p, "r") as f:
+            data = json.load(f)
 
         instruments = []
         for inst_data in data.get("audio_instruments", []):

@@ -1,20 +1,16 @@
 import math
+from importlib.resources import as_file, files
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainterPath, QImage
+from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent, QPainterPath
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QMenu, QWidget
-from importlib.resources import files, as_file
 
 from frangilive.app import FrangiliveApp
 from frangilive.devices.domain.audio_instrument import AudioInstrument
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.ui.patcher.config import PatcherWidgetConfig
-from frangilive.ui.patcher.geometry import (
-    node_shape,
-    stroked_path,
-    trimmed_curved_path_between_shapes
-)
+from frangilive.ui.patcher.geometry import node_shape, stroked_path, trimmed_curved_path_between_shapes
 from frangilive.ui.patcher.painter import PatcherPainterMixin
 from frangilive.ui.patcher.port_selector import PortSelectorDialog
 

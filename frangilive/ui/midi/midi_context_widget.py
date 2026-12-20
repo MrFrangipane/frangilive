@@ -1,6 +1,5 @@
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
-
 from pyside6helpers.css import set_style_property
 
 from frangilive.app import FrangiliveApp
@@ -89,9 +88,9 @@ class MidiWirePanel(WirePanel):
 
     def _send_program(self) -> None:
         target = self._target()
-        if target is not None:
-            if self._app.send_midi_program_change(target.instrument.name, self.program_stepper.value()):
-                self.clockChanged.emit()
+        if target is not None and self._app.send_midi_program_change(
+                target.instrument.name, self.program_stepper.value()):
+            self.clockChanged.emit()
         self._canvas.refresh()
 
     def _delete(self) -> None:

@@ -1,6 +1,7 @@
 import unittest
-from frangilive.devices.domain.audio_port import AudioPort
+
 from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 
 

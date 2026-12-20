@@ -1,6 +1,5 @@
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QWidget, QGridLayout, QPushButton
-
+from PySide6.QtWidgets import QGridLayout, QPushButton, QWidget
 from pyside6helpers.layout import clear
 
 from frangilive.ui.patcher.make_button import make_button

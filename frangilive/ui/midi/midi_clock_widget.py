@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QWidget
-
 from pyside6helpers import icons as library_icons
 
 from frangilive.app import FrangiliveApp
