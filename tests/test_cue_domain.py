@@ -507,19 +507,19 @@ class TestAppCueMethods(unittest.TestCase):
         main_lr = app.device_library.get_instrument("Main LR")
         app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
         cue1 = app.create_cue(name="Track 1")
-        self.assertEqual(len(app.cue_list), 1)
-        self.assertIs(app.cue_list.live_cue, cue1)
+        self.assertEqual(len(app.cues), 1)
+        self.assertIs(app.cues.live_cue, cue1)
 
         app.empty_patch()
-        self.assertEqual(len(app.patcher.connections), 0)
+        self.assertEqual(len(app.connections), 0)
         self.assertTrue(app.is_live_cue_modified())
 
         app.go_to_first_cue()
-        self.assertEqual(len(app.patcher.connections), 1)
+        self.assertEqual(len(app.connections), 1)
 
         self.assertIs(app.delete_cue(), cue1)
-        self.assertEqual(len(app.cue_list), 0)
-        self.assertEqual(len(app.patcher.connections), 0)
+        self.assertEqual(len(app.cues), 0)
+        self.assertEqual(len(app.connections), 0)
 
 
 if __name__ == "__main__":

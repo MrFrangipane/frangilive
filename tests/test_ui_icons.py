@@ -9,7 +9,7 @@ from frangilive.cues.domain.cue_action import SetTempo
 from frangilive.ui.cues.badges import ICON_GAP, ICON_SIZE, BadgeColumns
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
-from tests.app_fixtures import make_app
+from tests.app_fixtures import add_cue, make_app
 
 _UI_SOURCES = Path(__file__).parent.parent / "frangilive" / "ui"
 
@@ -64,8 +64,8 @@ class TestIconsPaint(unittest.TestCase):
             self.assertFalse(button.icon().pixmap(20).isNull(), button.text())
 
     def test_cue_rows_and_clock_node_paint(self):
-        self.app.cue_list.add_cue(Cue("A", actions=[SetTempo(120)]))
-        self.app.cue_list.add_cue(Cue("B"))
+        add_cue(self.app, Cue("A", actions=[SetTempo(120)]))
+        add_cue(self.app, Cue("B"))
         self.main.cue_widget.go()
         self.main.transport_bar.bpm_stepper.plus_button.click()  # Live cue modified: dot drawn
         self.main.transport_bar.play_button.click()  # Clock node shows the play icon

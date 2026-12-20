@@ -1,0 +1,96 @@
+import unittest
+
+from frangilive.cues.domain.cue import Cue
+from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, SetTempo
+from frangilive.cues.domain.cue_list import CueList, CueListView
+from tests.app_fixtures import InMemoryCueRepository, add_cue, make_app
+
+
+class TestFacade(unittest.TestCase):
+    def setUp(self):
+        self.repo = InMemoryCueRepository()
+        self.app = make_app(cue_repo=self.repo)
+        digitakt = self.app.device_library.get_instrument("Digitakt")
+        main_lr = self.app.device_library.get_instrument("Main LR")
+        self.app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
+
+    def test_use_cases_and_mutable_domain_are_private(self):
+        public = {name for name in vars(self.app) if not name.startswith("_")}
+        self.assertEqual(public, set())
+        for name in ("patcher", "cue_list", "manage_cues", "manage_connections", "manage_midi_clock",
+                     "manage_engine", "midi_clock_gateway", "cue_repo", "device_repo"):
+            self.assertFalse(hasattr(self.app, name), name)
+
+    def test_connections_are_a_snapshot(self):
+        connections = self.app.connections
+        self.assertIsInstance(connections, tuple)
+        self.app.empty_patch()
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(self.app.connections, ())
+
+    def test_connections_between_and_cycles(self):
+        self.assertEqual(len(self.app.connections_between("Digitakt", "Main LR")), 1)
+        self.assertEqual(self.app.connections_between("Main LR", "Digitakt"), [])
+        self.assertTrue(self.app.would_create_cycle_between("Main LR", "Digitakt"))
+        self.assertFalse(self.app.would_create_cycle_between("Digitakt", "Main LR"))
+
+    def test_set_connection_ports(self):
+        connection = self.app.connections[0]
+        output = next(p for p in connection.source_instrument.outputs if p != connection.source_port)
+        self.assertTrue(self.app.set_connection_ports(connection, output.name, connection.target_port.name))
+        self.assertEqual(self.app.connections[0].source_port, output)
+        self.assertFalse(self.app.set_connection_ports(connection, output.name, connection.target_port.name))  # Gone
+
+    def test_cue_list_view_is_read_only(self):
+        add_cue(self.app, Cue("A"))
+        add_cue(self.app, Cue("B"))
+        cues = self.app.cues
+        self.assertIsInstance(cues, CueListView)
+        self.assertEqual([c.name for c in cues], ["A", "B"])
+        self.assertEqual((len(cues), cues.live_index, cues.standby_index), (2, None, 0))
+        self.assertIs(cues.standby_cue, cues[0])
+        self.assertEqual(cues.index_of(cues[1]), 1)
+        for mutator in ("add_cue", "remove_cue", "go", "jump", "select", "clear", "cues"):
+            self.assertFalse(hasattr(cues, mutator), mutator)
+        with self.assertRaises(AttributeError):
+            cues.live_index = 1
+
+        self.app.go()
+        self.assertEqual((cues.live_index, cues.live_cue.name), (0, "A"))  # A view: follows the app
+
+    def test_live_state(self):
+        self.assertEqual(set(self.app.live_state()), {PATCH_KEY, TEMPO_KEY})
+        self.assertTrue(self.app.send_program_change_to("Digitakt", 3, 9))
+        self.assertIn(("pc", "Digitakt", 3), self.app.live_state())
+
+    def test_transport_and_tempos(self):
+        self.assertFalse(self.app.is_playing)
+        self.app.start_midi_transport()
+        self.assertTrue(self.app.is_playing)
+        self.app.stop_midi_transport()
+        self.assertFalse(self.app.is_playing)
+
+        self.app.set_midi_bpm(100)
+        self.assertEqual((self.app.live_bpm, self.app.midi_clock.bpm), (100.0, 100.0))
+        add_cue(self.app, Cue("Fast", actions=[SetTempo(150)]))
+        self.app.go()
+        self.assertEqual((self.app.live_bpm, self.app.midi_clock.bpm), (150.0, 100.0))  # Project tempo kept
+
+    def test_program_changes(self):
+        self.assertIsNone(self.app.last_program("Digitakt", 3))
+        saves = self.repo.save_count
+        self.assertTrue(self.app.send_program_change_to("Digitakt", 3, 9))
+        self.assertEqual(self.app.last_program("Digitakt", 3), 9)
+        self.assertEqual(self.repo.save_count, saves)  # Not part of the MIDI clock setup: not saved
+        self.assertFalse(self.app.send_program_change_to("Digitakt", 17, 9))
+        self.assertFalse(self.app.send_program_change_to("Main LR", 1, 9))  # No MIDI input
+
+    def test_load_cues_returns_a_view(self):
+        self.repo.save_cues(CueList(cues=[Cue("Loaded")], live_index=0))
+        loaded = self.app.load_cues()
+        self.assertIsInstance(loaded, CueListView)
+        self.assertEqual(self.app.cues.live_cue.name, "Loaded")
+
+
+if __name__ == "__main__":
+    unittest.main()

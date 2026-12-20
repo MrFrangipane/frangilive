@@ -4,6 +4,7 @@ test reads or writes the cues.json of the working directory.
 """
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
+from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.devices.domain.device_library import DeviceLibrary
@@ -42,3 +43,11 @@ def make_app(
         cue_repo=cue_repo if cue_repo is not None else InMemoryCueRepository(),
         midi_clock=midi_clock if midi_clock is not None else MockMidiClock(),
     )
+
+
+def add_cue(app: FrangiliveApp, cue: Cue, index: int | None = None) -> Cue:
+    """
+    Seeds a ready-made cue (appended by default), as if it had been loaded. The UI has no such command: it
+    creates cues from the live state. The one place tests reach behind the facade.
+    """
+    return app._cue_list.add_cue(cue, index)

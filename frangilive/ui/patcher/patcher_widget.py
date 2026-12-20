@@ -82,8 +82,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._load_icons()
 
     def _patcher_view(self, app: FrangiliveApp):
-        """Object whose `connections` are drawn, and that answers `would_create_cycle_between`."""
-        return app.patcher
+        """Object whose `connections` are drawn, and that answers `would_create_cycle_between`: the app itself."""
+        return app
 
     def _outputs(self, device: AudioInstrument) -> list:
         return device.outputs

@@ -74,7 +74,7 @@ class AudioWirePanel(WirePanel):
         source = self.source_port_combo.currentText()
         target = self.target_port_combo.currentText()
         try:
-            success = self._app.manage_connections.set_ports(connection, source, target)
+            success = self._app.set_connection_ports(connection, source, target)
         except ValueError:
             success = False
         if success:

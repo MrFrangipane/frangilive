@@ -6,7 +6,7 @@ Frangilive is a PySide6 application that drives two small native JACK clients wr
 ui (PySide6 widgets)
   │
   ▼
-FrangiliveApp (frangilive/app.py): facade, composition of the use cases
+FrangiliveApp (frangilive/app.py): facade, the UI's only API
   │
   ▼
 application: ManageConnections · ManageCues · ManageMidiClock · ManageAudioEngine
@@ -59,7 +59,7 @@ Inside a context, packages follow the same layering (not every context has every
 
 `FrangiliveApp` takes every collaborator as a required argument and imports no infrastructure.
 
-`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the facade the UI calls: `connect`, `go`, `save_live_cue`, `set_midi_bpm`, and so on. A few widgets read a use case directly (`app.manage_midi_clock.bpm`, for example). It also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
+`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`connections`, a tuple; `cues`, a `CueListView` with positions and cues but no mutators; `live_state()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). The UI imports no `application` or `infrastructure` module. The app also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
 
 Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory cue repository, unless a test passes its own (for example a `JsonCueRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
 
@@ -121,7 +121,7 @@ State actions have a `state_key()`; event actions (planned: transport start/stop
 
 `ManageCuesUseCase.live_state()` describes what is playing as the same kind of state actions: the current patch, the live tempo, and the last program sent per (device, channel), whatever sent it. Comparing it with the effective state at the live cue gives the "modified" indicator (●). **Save** and **New** call `Cue.capture(live_state, keys)`: each chosen key either updates the cue's winning action in place or is appended, in apply order.
 
-Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by hand) and the **live tempo** (`ManageMidiClockUseCase.bpm`, which cues change). A tempo recalled by a cue is never saved as the project tempo.
+Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by hand) and the **live tempo** (`ManageMidiClockUseCase.bpm`, exposed as `FrangiliveApp.live_bpm`, which cues change). A tempo recalled by a cue is never saved as the project tempo.
 
 ### Snapshots and persistence
 

@@ -13,7 +13,7 @@ from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from tests.app_fixtures import make_app
+from tests.app_fixtures import add_cue, make_app
 from tests.device_fixtures import FixtureDeviceRepository
 
 
@@ -154,12 +154,12 @@ class TestCuePersistence(unittest.TestCase):
         app = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
         app.recall_live_cue()  # What bootstrap.start_app() does once outputs run
 
-        self.assertEqual(len(app.cue_list), 1)
-        self.assertEqual(app.cue_list.live_index, 0)
-        self.assertEqual(app.cue_list.live_cue.name, "Song 1")
+        self.assertEqual(len(app.cues), 1)
+        self.assertEqual(app.cues.live_index, 0)
+        self.assertEqual(app.cues.live_cue.name, "Song 1")
         # The live cue's state is recalled; its tempo is live, not the project tempo
-        self.assertEqual(list(app.patcher.connections), [conn])
-        self.assertEqual(app.manage_midi_clock.bpm, 132.0)
+        self.assertEqual(list(app.connections), [conn])
+        self.assertEqual(app.live_bpm, 132.0)
         self.assertEqual(app.midi_clock.bpm, 120.0)
 
     def test_app_save_and_reopen(self):
@@ -178,17 +178,17 @@ class TestCuePersistence(unittest.TestCase):
         # Instance 2: Loads persisted cues
         app2 = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
         app2.recall_live_cue()
-        self.assertEqual(len(app2.cue_list), 1)
-        self.assertEqual(app2.cue_list[0].name, "Live Track 1")
-        self.assertEqual(len(app2.patcher.connections), 1)
+        self.assertEqual(len(app2.cues), 1)
+        self.assertEqual(app2.cues[0].name, "Live Track 1")
+        self.assertEqual(len(app2.connections), 1)
 
     def test_recalled_tempo_is_not_saved_as_project_tempo(self):
         repo = JsonCueRepository(file_path=self.cues_json_path)
         mock_audio = MockAudioSystem()
         app = make_app(audio=mock_audio, cue_repo=repo)
-        app.cue_list.add_cue(Cue(name="Fast", actions=[SetTempo(150)]))
+        add_cue(app, Cue(name="Fast", actions=[SetTempo(150)]))
         app.go()
-        self.assertEqual(app.manage_midi_clock.bpm, 150.0)
+        self.assertEqual(app.live_bpm, 150.0)
         app.save_cues()
         self.assertEqual(json.loads(self.cues_json_path.read_text())["midi_clock"]["bpm"], 120.0)
 

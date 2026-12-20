@@ -376,7 +376,7 @@ class CueWidget(QWidget):
 
     def refresh_cues(self):
         """Updates the cue rows and the buttons."""
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         modified = self._app.is_live_cue_modified()
         widget = self._cue_list_widget
         widget.blockSignals(True)
@@ -410,7 +410,7 @@ class CueWidget(QWidget):
             self._refresh_capture_title()
 
     def _on_list_row_selected(self, row: int):
-        if 0 <= row < len(self._app.cue_list) and row != self._app.cue_list.standby_index:
+        if 0 <= row < len(self._app.cues) and row != self._app.cues.standby_index:
             self.select_cue(row)
 
     # -------------------------------------------------------------------------
@@ -455,7 +455,7 @@ class CueWidget(QWidget):
     def _on_hold_finished(self) -> None:
         row = self._hold_row
         self._cancel_hold()
-        if 0 <= row < len(self._app.cue_list):
+        if 0 <= row < len(self._app.cues):
             self.go_to_cue(row)
 
     # -------------------------------------------------------------------------
@@ -475,7 +475,7 @@ class CueWidget(QWidget):
 
     def go_to_cue(self, index: int):
         """Fires the given cue: makes it standby, then GO."""
-        if self._app.cue_list.standby_index != index and self._app.select_cue(index) is None:
+        if self._app.cues.standby_index != index and self._app.select_cue(index) is None:
             return
         self.go()
 
@@ -489,7 +489,7 @@ class CueWidget(QWidget):
 
     def _after_live_change(self):
         self.refresh_cues()
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         for index in (cue_list.live_index, cue_list.standby_index):  # Standby last: it matters most for GO
             if index is not None:
                 self._cue_list_widget.scrollToItem(self._cue_list_widget.item(index))
@@ -505,7 +505,7 @@ class CueWidget(QWidget):
         """Shows the capture toggles for Save ("save") or New ("new"). Save without a live cue creates one."""
         if not self._edit_mode:
             return
-        live_cue = self._app.cue_list.live_cue
+        live_cue = self._app.cues.live_cue
         if mode == "save" and live_cue is None:
             mode = "new"
         self._capture_mode = mode
@@ -551,7 +551,7 @@ class CueWidget(QWidget):
         panel.activateWindow()
 
     def _refresh_capture_title(self):
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         if self._capture_mode == "save" and cue_list.live_cue is not None:
             self._capture_title.setText(f"Save into {cue_title(cue_list.live_index, cue_list.live_cue)}:")
         else:
@@ -584,7 +584,7 @@ class CueWidget(QWidget):
 
     def save_live_cue(self, keys: list[StateKey] | None = None):
         """Captures the live state into the live cue (the keys it already sets by default)."""
-        if self._app.cue_list.live_cue is None:
+        if self._app.cues.live_cue is None:
             self.create_new_cue(keys)
             return
         self._app.save_live_cue(keys)
@@ -592,7 +592,7 @@ class CueWidget(QWidget):
 
     def delete_cue(self):
         """Deletes the standby cue (the live one at the end of the list); deleting the live cue recalls the next."""
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         live_before = cue_list.live_cue
         if self._app.delete_cue() is None:
             return
@@ -605,7 +605,7 @@ class CueWidget(QWidget):
     def _after_cues_edited(self):
         self.refresh_cues()
         self.cuesEdited.emit()
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         self.standbyChanged.emit(cue_list.standby_index if cue_list.standby_index is not None else -1)
 
     def empty_patch(self):

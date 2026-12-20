@@ -207,3 +207,43 @@ class CueList:
 
     def __iter__(self) -> Iterator[Cue]:
         return iter(self.cues)
+
+
+class CueListView:
+    """
+    Read-only view of a CueList, for the UI: positions and cues, no way to add, move, fire or remove.
+    The cues are the live entities (cue edits go through FrangiliveApp, which takes them as arguments).
+    """
+
+    __slots__ = ("_cue_list",)
+
+    def __init__(self, cue_list: CueList):
+        self._cue_list = cue_list
+
+    @property
+    def live_index(self) -> int | None:
+        return self._cue_list.live_index
+
+    @property
+    def standby_index(self) -> int | None:
+        return self._cue_list.standby_index
+
+    @property
+    def live_cue(self) -> Cue | None:
+        return self._cue_list.live_cue
+
+    @property
+    def standby_cue(self) -> Cue | None:
+        return self._cue_list.standby_cue
+
+    def index_of(self, cue: Cue) -> int | None:
+        return self._cue_list.index_of(cue)
+
+    def __len__(self) -> int:
+        return len(self._cue_list)
+
+    def __getitem__(self, index: int) -> Cue:
+        return self._cue_list[index]
+
+    def __iter__(self) -> Iterator[Cue]:
+        return iter(self._cue_list)

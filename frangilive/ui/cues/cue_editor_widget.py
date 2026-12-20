@@ -237,7 +237,7 @@ class CueEditorWidget(QWidget):
 
     def refresh(self) -> None:
         """Follows the standby cue."""
-        cue_list = self._app.cue_list
+        cue_list = self._app.cues
         self._cue = cue_list.standby_cue
         if self._cue is None and cue_list.standby_index is None:
             self._cue = cue_list.live_cue  # End of the list: edit the live cue
@@ -310,7 +310,7 @@ class CueEditorWidget(QWidget):
             programs.addAction(instrument.name, lambda name=instrument.name: self.add_program_change(name))
 
     def _live_action(self, key) -> CueAction:
-        return self._app.manage_cues.live_state()[key]
+        return self._app.live_state()[key]
 
     def add_program_change(self, instrument_name: str) -> None:
         """Adds a program change to a device: its clock channel if it gets the clock, its last program sent."""
@@ -318,7 +318,7 @@ class CueEditorWidget(QWidget):
         target = self._app.midi_clock.get_target(instrument_name)
         channel = target.channel if target is not None else 1
         port_name = target.port.name if target is not None else None
-        program = self._app.manage_midi_clock.last_program(instrument_name, channel) or 0
+        program = self._app.last_program(instrument_name, channel) or 0
         self.add_action(SendMidiProgramChange.for_instrument(instrument, channel, program, port_name))
 
     def add_action(self, action: CueAction) -> None:

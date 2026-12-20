@@ -115,12 +115,12 @@ class MidiClockWidget(PatcherWidget):
         font.setBold(True)
         font.setPointSize(self._config.node_name_font_size)
         painter.setFont(font)
-        playing = self._app.manage_midi_clock.playing
+        playing = self._app.is_playing
         color = QColor(self._config.primary_cable_color if playing else self._config.node_text_color)
         painter.setPen(color)
         text_rect = rect.adjusted(0, self._config.node_name_rect_y_padding + self._config.node_name_rect_height, 0, 0)
         # Play / stop icon, then the tempo: centered together
-        bpm_text = f"{self._app.manage_midi_clock.bpm:g}"
+        bpm_text = f"{self._app.live_bpm:g}"
         icon_size = painter.fontMetrics().height() * 3 // 4
         gap = icon_size // 3
         total_width = icon_size + gap + painter.fontMetrics().horizontalAdvance(bpm_text)
