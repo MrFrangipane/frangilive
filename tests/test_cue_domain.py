@@ -2,7 +2,6 @@ import json
 import unittest
 from dataclasses import FrozenInstanceError
 
-from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.application.manage_cues import ManageCuesUseCase
 from frangilive.cues.domain.cue import Cue, CueColor, CueSnapshot
@@ -28,7 +27,7 @@ from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection, AudioConnectionSnapshot
 from frangilive.patcher.domain.patcher import Patcher
-from tests.device_fixtures import FixtureDeviceRepository
+from tests.app_fixtures import make_app
 
 
 class _Fixture(unittest.TestCase):
@@ -503,12 +502,7 @@ class TestSnapshots(_Fixture):
 
 class TestAppCueMethods(unittest.TestCase):
     def test_frangilive_app_cue_methods(self):
-        app = FrangiliveApp(
-            device_repo=FixtureDeviceRepository(),
-            audio_router=MockAudioSystem(),
-            audio_engine=MockAudioSystem(),
-            auto_save_cues_on_exit=False,
-        )
+        app = make_app()
         digitakt = app.device_library.get_instrument("Digitakt")
         main_lr = app.device_library.get_instrument("Main LR")
         app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)

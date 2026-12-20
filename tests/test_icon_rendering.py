@@ -7,7 +7,6 @@ from PySide6.QtGui import QImage
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
-from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
@@ -22,6 +21,7 @@ from scripts.generate_icons import (
     generate_syntakt_icon,
     generate_time_factor_icon,
 )
+from tests.app_fixtures import make_app
 
 
 class TestIconRendering(unittest.TestCase):
@@ -36,12 +36,7 @@ class TestIconRendering(unittest.TestCase):
         self.device_repo = JsonDeviceRepository()
         self.device_lib = self.device_repo.load_library()
         self.mock_audio = MockAudioSystem()
-        self.app = FrangiliveApp(
-            device_repo=self.device_repo,
-            audio_router=self.mock_audio,
-            audio_engine=self.mock_audio,
-            auto_save_cues_on_exit=False,
-        )
+        self.app = make_app(device_repo=self.device_repo, audio=self.mock_audio)
 
     def test_device_library_icon_extensions_are_svg(self):
         for instrument in self.device_lib.audio_instruments:

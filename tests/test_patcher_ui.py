@@ -5,7 +5,6 @@ from PySide6.QtGui import QImage, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.ui.metrics import WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget, AudioWirePanel
@@ -13,7 +12,7 @@ from frangilive.ui.patcher.config import PatcherWidgetConfig
 from frangilive.ui.patcher.geometry import node_shape, trimmed_curved_path_between_shapes
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 from frangilive.ui.patcher.port_selector import PortSelectorDialog
-from tests.device_fixtures import FixtureDeviceRepository
+from tests.app_fixtures import make_app
 
 
 class TestPatcherUI(unittest.TestCase):
@@ -24,12 +23,7 @@ class TestPatcherUI(unittest.TestCase):
 
     def setUp(self):
         self.mock_audio = MockAudioSystem()
-        self.app = FrangiliveApp(
-            device_repo=FixtureDeviceRepository(),
-            audio_router=self.mock_audio,
-            audio_engine=self.mock_audio,
-            auto_save_cues_on_exit=False,
-        )
+        self.app = make_app(audio=self.mock_audio)
         self.widget = PatcherWidget(app=self.app)
         self.widget.resize(800, 600)
         self.panel = AudioWirePanel(self.app, self.widget)

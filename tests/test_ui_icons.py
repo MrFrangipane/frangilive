@@ -4,15 +4,12 @@ from pathlib import Path
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
-from frangilive.app import FrangiliveApp
-from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_action import SetTempo
-from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.ui.cues.badges import ICON_GAP, ICON_SIZE, BadgeColumns
 from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
-from tests.device_fixtures import FixtureDeviceRepository
+from tests.app_fixtures import make_app
 
 _UI_SOURCES = Path(__file__).parent.parent / "frangilive" / "ui"
 
@@ -55,14 +52,7 @@ class TestIconsPaint(unittest.TestCase):
         cls.app_qt = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        mock_audio = MockAudioSystem()
-        self.app = FrangiliveApp(
-            device_repo=FixtureDeviceRepository(),
-            audio_router=mock_audio,
-            audio_engine=mock_audio,
-            auto_save_cues_on_exit=False,
-            midi_clock=MockMidiClock(),
-        )
+        self.app = make_app()
         self.main = MainWidget(app=self.app)
         self.main.resize(1280, 720)
 

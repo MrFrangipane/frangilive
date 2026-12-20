@@ -4,7 +4,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, ApplyAudioPatch, SetTempo, program_change_key
@@ -24,7 +23,7 @@ from frangilive.ui.cues.labels import CueBadges
 from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.metrics import CUE_SIDEBAR_WIDTH, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.patcher.audio_context_widget import AudioContextWidget
-from tests.device_fixtures import FixtureDeviceRepository
+from tests.app_fixtures import make_app
 
 
 class _Base(unittest.TestCase):
@@ -36,13 +35,7 @@ class _Base(unittest.TestCase):
     def setUp(self):
         self.mock_audio = MockAudioSystem()
         self.clock = MockMidiClock()
-        self.app = FrangiliveApp(
-            device_repo=FixtureDeviceRepository(),
-            audio_router=self.mock_audio,
-            audio_engine=self.mock_audio,
-            auto_save_cues_on_exit=False,
-            midi_clock=self.clock,
-        )
+        self.app = make_app(audio=self.mock_audio, midi_clock=self.clock)
 
     def connect_digitakt(self):
         digitakt = self.app.device_library.get_instrument("Digitakt")

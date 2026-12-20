@@ -5,21 +5,8 @@ from PySide6.QtWidgets import QApplication
 from pyside6helpers import css
 from pyside6helpers.main_window import MainWindow
 
-from frangilive.app import FrangiliveApp
-from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
+from frangilive.bootstrap import build_app, default_config, start_app
 from frangilive.resources import APP_STYLESHEET, THEME
-
-if sys.platform == "linux":
-    from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
-    from frangilive.midi.infrastructure.jack_midi_clock import JackMidiClock
-    audio_system = JackAudioSystem()
-    midi_clock = JackMidiClock()
-else:
-    from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-    from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
-    audio_system = MockAudioSystem()
-    midi_clock = MockMidiClock()
-
 from frangilive.ui.main_widget import MainWidget
 
 if __name__ == "__main__":
@@ -27,24 +14,9 @@ if __name__ == "__main__":
 
     #
     # App
-    frangilive_app = FrangiliveApp(
-        device_repo=JsonDeviceRepository(),
-        audio_router=audio_system,
-        audio_engine=audio_system,
-        midi_clock=midi_clock,
-    )
-
-    # Start the audio engine
-    frangilive_app.manage_engine.start_engine(
-        buffer_size=128,
-        connection_type="USB",
-        driver="alsa",
-        interface_name="Fireface"
-    )
-    frangilive_app.manage_connections.clear_all_connections()
-    frangilive_app.midi_clock_gateway.start()
-    # Once outputs run: program changes sent before were dropped
-    frangilive_app.manage_cues.recall_live_cue()
+    config = default_config()
+    frangilive_app = build_app(config)
+    start_app(frangilive_app, config)
 
     #
     # Ui

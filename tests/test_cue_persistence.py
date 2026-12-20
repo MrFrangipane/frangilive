@@ -3,7 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_action import ApplyAudioPatch, SendMidiProgramChange, SetTempo
@@ -14,6 +13,7 @@ from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.patcher.domain.audio_connection import AudioConnection
+from tests.app_fixtures import make_app
 from tests.device_fixtures import FixtureDeviceRepository
 
 
@@ -151,13 +151,8 @@ class TestCuePersistence(unittest.TestCase):
 
         # 2. Start app with this repo
         mock_audio = MockAudioSystem()
-        app = FrangiliveApp(
-            device_repo=device_repo,
-            audio_router=mock_audio,
-            audio_engine=mock_audio,
-            cue_repo=repo,
-            auto_save_cues_on_exit=False,
-        )
+        app = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
+        app.recall_live_cue()  # What bootstrap.start_app() does once outputs run
 
         self.assertEqual(len(app.cue_list), 1)
         self.assertEqual(app.cue_list.live_index, 0)
@@ -173,13 +168,7 @@ class TestCuePersistence(unittest.TestCase):
         device_repo = FixtureDeviceRepository()
 
         # Instance 1: Create cue and save
-        app1 = FrangiliveApp(
-            device_repo=device_repo,
-            audio_router=mock_audio,
-            audio_engine=mock_audio,
-            cue_repo=repo,
-            auto_save_cues_on_exit=False,
-        )
+        app1 = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
         digitakt = app1.device_library.get_instrument("Digitakt")
         main_lr = app1.device_library.get_instrument("Main LR")
         app1.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
@@ -187,13 +176,8 @@ class TestCuePersistence(unittest.TestCase):
         app1.save_cues()
 
         # Instance 2: Loads persisted cues
-        app2 = FrangiliveApp(
-            device_repo=device_repo,
-            audio_router=mock_audio,
-            audio_engine=mock_audio,
-            cue_repo=repo,
-            auto_save_cues_on_exit=False,
-        )
+        app2 = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
+        app2.recall_live_cue()
         self.assertEqual(len(app2.cue_list), 1)
         self.assertEqual(app2.cue_list[0].name, "Live Track 1")
         self.assertEqual(len(app2.patcher.connections), 1)
@@ -201,8 +185,7 @@ class TestCuePersistence(unittest.TestCase):
     def test_recalled_tempo_is_not_saved_as_project_tempo(self):
         repo = JsonCueRepository(file_path=self.cues_json_path)
         mock_audio = MockAudioSystem()
-        app = FrangiliveApp(device_repo=FixtureDeviceRepository(), audio_router=mock_audio, audio_engine=mock_audio,
-                            cue_repo=repo, auto_save_cues_on_exit=False)
+        app = make_app(audio=mock_audio, cue_repo=repo)
         app.cue_list.add_cue(Cue(name="Fast", actions=[SetTempo(150)]))
         app.go()
         self.assertEqual(app.manage_midi_clock.bpm, 150.0)

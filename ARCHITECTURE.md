@@ -50,16 +50,18 @@ Inside a context, packages follow the same layering (not every context has every
 
 ## Composition root
 
-`frangilive/ui/__main__.py` is the composition root (`python -m frangilive.ui`, also the PyInstaller entry point):
+`frangilive/bootstrap.py` is the composition root, the only module that picks infrastructure. `frangilive/ui/__main__.py` (`python -m frangilive.ui`, also the PyInstaller entry point) calls it, then builds the Qt window:
 
-1. Picks the gateways by platform: `JackAudioSystem` + `JackMidiClock` on Linux, `MockAudioSystem` + `MockMidiClock` elsewhere.
-2. Builds `FrangiliveApp` with `JsonDeviceRepository` (reads the generated `frangilive/resources/devices.json`). The cue repository defaults to `JsonCueRepository("cues.json")`, relative to the working directory.
-3. Starts the audio engine (JACK on the interface matching "Fireface", 128 frames), clears the matrix, starts the MIDI clock, then recalls the live cue once outputs exist (program changes sent before were dropped).
-4. Creates the `QApplication`, loads the theme, shows `MainWidget` (fullscreen on Linux, 1024×600 window elsewhere), and saves cues on quit.
+1. `default_config()` returns a frozen `AppConfig`: the audio interface (`"Fireface"`, 128 frames, USB, ALSA driver), the cue file (`cues.json`, relative to the working directory), and the gateways from `select_adapters()`: `JackAudioSystem` + `JackMidiClock` on Linux, `MockAudioSystem` + `MockMidiClock` elsewhere. One audio system plays both the router and the engine.
+2. `build_app(config)` builds `FrangiliveApp` with `JsonDeviceRepository` (reads the generated `frangilive/resources/devices.json`) and `JsonCueRepository(config.cue_file)`, and registers a save at exit. It starts nothing and recalls no cue.
+3. `start_app(app, config)` runs the startup sequence: start the audio engine, clear the matrix, start the MIDI clock, then recall the live cue. This is the only recall at startup, because program changes sent before the outputs run are dropped.
+4. `__main__` creates the `QApplication`, loads the theme, shows `MainWidget` (fullscreen on Linux, 1024×600 window elsewhere), and also saves cues on quit.
+
+`FrangiliveApp` takes every collaborator as a required argument and imports no infrastructure.
 
 `FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the facade the UI calls: `connect`, `go`, `save_live_cue`, `set_midi_bpm`, and so on. A few widgets read a use case directly (`app.manage_midi_clock.bpm`, for example). It also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
 
-Tests build `FrangiliveApp` the same way with mocks, a fixed device library (`tests/device_fixtures.py`) and a temporary or disabled cue repository.
+Tests build `FrangiliveApp` with `tests/app_fixtures.make_app()`: mocks, the fixed device library (`tests/device_fixtures.py`) and an in-memory cue repository, unless a test passes its own (for example a `JsonCueRepository` on a temporary file). They call `recall_live_cue()` themselves where startup matters.
 
 ## Native processes
 

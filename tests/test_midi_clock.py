@@ -8,8 +8,6 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from frangilive.app import FrangiliveApp
-from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
 from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.devices.domain.audio_instrument import AudioInstrument
@@ -24,6 +22,7 @@ from frangilive.ui.main_widget import MainWidget
 from frangilive.ui.midi.midi_clock_widget import CLOCK_NODE, MidiClockWidget
 from frangilive.ui.midi.midi_context_widget import MidiContextWidget, MidiWirePanel
 from frangilive.ui.midi.transport_bar import TransportBar
+from tests.app_fixtures import make_app
 
 
 def _pattern(name: str) -> str:
@@ -58,12 +57,8 @@ class _Base(unittest.TestCase):
         self.clock = MockMidiClock()
         self.app = self._make_app(self.clock)
 
-    def _make_app(self, clock, auto_save=True):
-        audio = MockAudioSystem()
-        return FrangiliveApp(
-            device_repo=_Repo(), audio_router=audio, audio_engine=audio,
-            cue_repo=JsonCueRepository(self.cues_path), auto_save_cues_on_exit=auto_save, midi_clock=clock,
-        )
+    def _make_app(self, clock):
+        return make_app(device_repo=_Repo(), cue_repo=JsonCueRepository(self.cues_path), midi_clock=clock)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -122,7 +117,7 @@ class TestMidiClock(_Base):
             "instrument": "Syntakt", "port": "USB", "clock": False, "transport": True, "channel": 1, "program": 4,
         }]})
         clock = MockMidiClock()
-        reloaded = self._make_app(clock, auto_save=False)
+        reloaded = self._make_app(clock)
         self.assertEqual(reloaded.midi_clock.to_snapshot(), self.app.midi_clock.to_snapshot())
         self.assertEqual(clock.bpm, 98.0)
         self.assertEqual(clock.outputs, {_pattern("Syntakt"): (False, True)})

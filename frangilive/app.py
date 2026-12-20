@@ -1,4 +1,3 @@
-import atexit
 from collections.abc import Iterable
 
 from frangilive.audio.application.manage_audio_engine import ManageAudioEngineUseCase
@@ -8,32 +7,34 @@ from frangilive.cues.application.manage_cues import ManageCuesUseCase
 from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import CueAction, StateKey
 from frangilive.cues.domain.cue_list import CueList
-from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
-from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.patcher import Patcher
 
 
 class FrangiliveApp:
+    """
+    Facade over the use cases. Every collaborator is injected (see frangilive/bootstrap.py): the app picks no
+    infrastructure, and building it sends nothing to the outputs until start_app() runs the startup sequence.
+    """
+
     def __init__(
             self,
             device_repo: DeviceRepository,
             audio_router: AudioRouterGateway,
             audio_engine: AudioEngineGateway,
-            cue_repo: CueRepository | None = None,
-            auto_save_cues_on_exit: bool = True,
-            midi_clock: MidiClockGateway | None = None,
+            cue_repo: CueRepository,
+            midi_clock: MidiClockGateway,
     ):
         self.device_repo = device_repo
         self.device_library = self.device_repo.load_library()
         audio_router.configure_ports(self.device_library)
         self.patcher = Patcher(device_library=self.device_library)
-        self.midi_clock_gateway = midi_clock if midi_clock is not None else MockMidiClock()
-        self.cue_repo = cue_repo if cue_repo is not None else JsonCueRepository()
+        self.midi_clock_gateway = midi_clock
+        self.cue_repo = cue_repo
 
         loaded_cues = self.cue_repo.load_cues(self.device_library)
         self.cue_list = loaded_cues if loaded_cues is not None else CueList()
@@ -45,28 +46,37 @@ class FrangiliveApp:
         self.manage_cues = ManageCuesUseCase(
             self.cue_list, self.manage_connections, self.patcher, self.manage_midi_clock)
 
-        self.manage_cues.recall_live_cue()
+    # Lifecycle (called by bootstrap.start_app, in this order)
 
-        self._auto_save_cues_on_exit = auto_save_cues_on_exit
-        if self._auto_save_cues_on_exit:
-            atexit.register(self.save_cues)
+    def start_audio_engine(self, **settings) -> None:
+        self.manage_engine.start_engine(**settings)
+
+    def clear_connections(self) -> None:
+        self.manage_connections.clear_all_connections()
+
+    def start_clock_output(self) -> None:
+        self.midi_clock_gateway.start()
+
+    def recall_live_cue(self) -> Cue | None:
+        """Re-applies the full state at the live cue. Needs running outputs: program changes sent before are dropped."""
+        return self.manage_cues.recall_live_cue()
+
+    # Persistence
 
     def save_cues(self) -> None:
         """Persists the current cue list using the configured cue repository."""
-        if self.cue_repo is not None:
-            self.cue_list.midi_clock = self.manage_midi_clock.midi_clock
-            self.cue_repo.save_cues(self.cue_list)
+        self.cue_list.midi_clock = self.manage_midi_clock.midi_clock
+        self.cue_repo.save_cues(self.cue_list)
 
     def load_cues(self) -> CueList | None:
         """Loads cues from the repository and recalls the live cue if any."""
-        if self.cue_repo is not None:
-            loaded = self.cue_repo.load_cues(self.device_library)
-            if loaded is not None:
-                self.cue_list = loaded
-                self.manage_cues.cue_list = loaded
-                self.manage_midi_clock.replace(self.cue_list.midi_clock)
-                self.manage_cues.recall_live_cue()
-                return loaded
+        loaded = self.cue_repo.load_cues(self.device_library)
+        if loaded is not None:
+            self.cue_list = loaded
+            self.manage_cues.cue_list = loaded
+            self.manage_midi_clock.replace(self.cue_list.midi_clock)
+            self.manage_cues.recall_live_cue()
+            return loaded
         return None
 
     def connect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
@@ -115,7 +125,7 @@ class FrangiliveApp:
         The MIDI clock setup is not part of a cue: persist it right away.
         A tempo recalled by a cue goes through ManageCuesUseCase instead and is not saved as the project tempo.
         """
-        if changed and self._auto_save_cues_on_exit:
+        if changed:
             self.save_cues()
         return changed
 
