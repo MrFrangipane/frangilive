@@ -15,10 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
-      - name: Install Qt and JACK runtime libraries
+      - name: Install Qt and JACK libraries, and the C toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libjack-jackd2-0
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libjack-jackd2-0 build-essential pkg-config libjack-jackd2-dev
+      - name: Build and test native JACK clients
+        run: |
+          make -C native
+          make -C native test
       - name: Install Python dependencies
         run: uv sync --locked --python 3.11
       - name: Lint
@@ -28,6 +32,8 @@ jobs:
         run: uv run --no-sync pytest -v
 
   build:
+    # The packaged app: on release tags and manual runs only. Pull requests build and test the native clients in `test`
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
