@@ -11,12 +11,13 @@ from frangilive.cues.interfaces.cue_repository import CueRepository
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 from frangilive.events import Event
+from frangilive.live.domain.live_state import LiveState
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 from frangilive.midi.domain.midi_clock import MidiClock
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from frangilive.patcher.domain.patcher import Patcher
+from frangilive.patcher.domain.patch import Patch
 
 
 class FrangiliveApp:
@@ -44,17 +45,18 @@ class FrangiliveApp:
     ):
         self._device_library = device_repo.load_library()
         audio_router.configure_ports(self._device_library)
-        self._patcher = Patcher(device_library=self._device_library)
+        self._live = LiveState()  # What plays now: shared by the use cases, which keep it in step with the outputs
         self._clock_gateway = midi_clock
         self._cue_repo = cue_repo
 
         loaded_cues = self._cue_repo.load_cues(self._device_library)
         self._cue_list = loaded_cues if loaded_cues is not None else CueList()
 
-        self._connections = ManageConnectionsUseCase(audio_router, self._patcher)
+        self._connections = ManageConnectionsUseCase(audio_router, self._live, self._device_library)
         self._engine = ManageAudioEngineUseCase(audio_engine)
-        self._midi = ManageMidiClockUseCase(self._clock_gateway, self._cue_list.midi_clock, self._device_library)
-        self._cues = ManageCuesUseCase(self._cue_list, self._connections, self._patcher, self._midi)
+        self._midi = ManageMidiClockUseCase(self._clock_gateway, self._cue_list.midi_clock, self._live,
+                                            self._device_library)
+        self._cues = ManageCuesUseCase(self._cue_list, self._connections, self._midi, self._live)
 
         self.patch_changed = Event("patch_changed")
         self.clock_changed = Event("clock_changed")
@@ -89,23 +91,17 @@ class FrangiliveApp:
         return self._device_library
 
     @property
-    def connections(self) -> tuple[AudioConnection, ...]:
-        """The live audio patch."""
-        return tuple(self._patcher.connections)
-
-    def connections_between(self, source_name: str, target_name: str) -> list[AudioConnection]:
-        return self._patcher.get_connections_between(source_name, target_name)
-
-    def would_create_cycle_between(self, source_name: str, target_name: str) -> bool:
-        return self._patcher.would_create_cycle_between(source_name, target_name)
+    def patch(self) -> Patch:
+        """The live audio patch. Immutable: each change makes a new one, so read it again after a change."""
+        return self._live.patch
 
     @property
     def cues(self) -> CueListView:
         return CueListView(self._cue_list)
 
-    def live_state(self) -> dict[StateKey, CueAction]:
+    def live_actions(self) -> dict[StateKey, CueAction]:
         """What is playing now, as state actions: patch, live tempo, last program per device channel."""
-        return self._cues.live_state()
+        return self._cues.live_actions()
 
     @property
     def midi_clock(self) -> MidiClock:
@@ -115,24 +111,25 @@ class FrangiliveApp:
     @property
     def live_bpm(self) -> float:
         """The tempo playing now, which cues can change (midi_clock.bpm is the project tempo)."""
-        return self._midi.bpm
+        return self._live.bpm
 
     @property
     def is_playing(self) -> bool:
         """MIDI transport state."""
-        return self._midi.playing
+        return self._live.playing
 
     def last_program(self, device_name: str, channel: int) -> int | None:
         """Last program sent to a device channel, whatever sent it."""
-        return self._midi.last_program(device_name, channel)
+        return self._live.last_program(device_name, channel)
 
     # Lifecycle (called by bootstrap.start_app, in this order)
 
     def start_audio_engine(self, **settings) -> None:
         self._engine.start_engine(**settings)
 
-    def clear_connections(self) -> None:
-        self._connections.clear_all_connections()
+    def empty_patch(self) -> None:
+        """Removes every connection, and tells the router to drop every route (also at startup)."""
+        self._connections.clear()
         self.patch_changed.emit()
 
     def start_clock_output(self) -> None:
@@ -166,18 +163,17 @@ class FrangiliveApp:
     def connect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
         return self._patch_changed(self._connections.connect(source_name, source_port_name, target_name, target_port_name))
 
-    def disconnect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        return self._patch_changed(
-            self._connections.disconnect(source_name, source_port_name, target_name, target_port_name))
+    # The commands below take a connection of the patch: it is found by its ports, whatever its level
+
+    def disconnect(self, connection: AudioConnection) -> bool:
+        return self._patch_changed(self._connections.disconnect(connection))
 
     def set_connection_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
         """Moves a connection to other ports of the same devices."""
         return self._patch_changed(self._connections.set_ports(connection, source_port_name, target_port_name))
 
-    def set_connection_level(self, source_name: str, source_port_name: str, target_name: str,
-                             target_port_name: str, level_db: float) -> bool:
-        return self._patch_changed(
-            self._connections.set_level(source_name, source_port_name, target_name, target_port_name, level_db))
+    def set_connection_level(self, connection: AudioConnection, level_db: float) -> bool:
+        return self._patch_changed(self._connections.set_level(connection, level_db))
 
     # MIDI clock
 
@@ -226,10 +222,6 @@ class FrangiliveApp:
             self.save_cues()
             self.clock_changed.emit()
         return changed
-
-    def empty_patch(self) -> None:
-        self._cues.empty_patch()
-        self.patch_changed.emit()
 
     # Cue playback
 

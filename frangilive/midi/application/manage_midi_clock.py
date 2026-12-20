@@ -1,23 +1,22 @@
 from frangilive.devices.domain.device_library import DeviceLibrary
+from frangilive.live.domain.live_state import LiveState, ProgramSent
 from frangilive.midi.domain.midi_clock import MidiClock, MidiClockTarget, clamp_bpm
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
 
 
 class ManageMidiClockUseCase:
     """
-    Drives the MIDI clock gateway.
-    - `midi_clock.bpm` is the project tempo (persisted); `bpm` is the live tempo, which cues can change
-      without touching the project tempo.
-    - `programs` remembers the last program sent per (device, channel), whatever sent it.
+    Drives the MIDI clock gateway, and keeps the live MIDI state (tempo, transport, programs sent) in step.
+    `midi_clock.bpm` is the project tempo (persisted); `live.bpm` is the live tempo, which cues can change
+    without touching the project tempo.
     """
 
-    def __init__(self, gateway: MidiClockGateway, midi_clock: MidiClock, device_library: DeviceLibrary):
+    def __init__(self, gateway: MidiClockGateway, midi_clock: MidiClock, live: LiveState,
+                 device_library: DeviceLibrary):
         self.gateway = gateway
         self.midi_clock = midi_clock
+        self.live = live
         self.device_library = device_library
-        self.playing = False
-        self.bpm = midi_clock.bpm
-        self.programs: dict[tuple[str, int], tuple[str, int]] = {}  # (device, channel) -> (port, program)
         patterns = []
         for device in device_library.devices:
             for port in device.midi_inputs:
@@ -31,8 +30,9 @@ class ManageMidiClockUseCase:
         self.apply()
 
     def apply(self) -> None:
-        self.bpm = self.midi_clock.bpm
-        self.gateway.set_bpm(self.bpm)
+        """Sends the setup: the project tempo becomes the live tempo, and the clock outputs."""
+        self.gateway.set_bpm(self.midi_clock.bpm)
+        self.live.bpm = self.midi_clock.bpm
         self._apply_outputs()
 
     def _apply_outputs(self) -> None:
@@ -99,28 +99,22 @@ class ManageMidiClockUseCase:
         except ValueError:
             return False
         self.gateway.program_change(port.pattern, channel, program)
-        self.programs[(device_name, channel)] = (port.name, program)
+        self.live.record_program(ProgramSent(device, port, channel, program))
         return True
-
-    def last_program(self, device_name: str, channel: int, port_name: str | None = None) -> int | None:
-        """Last program sent to a device channel (through that port, when given)."""
-        sent = self.programs.get((device_name, channel))
-        if sent is None or (port_name is not None and sent[0] != port_name):
-            return None
-        return sent[1]
 
     def set_bpm(self, bpm: float, persist: bool = True) -> float:
         """Sets the live tempo; with persist, it also becomes the project tempo."""
-        self.bpm = clamp_bpm(bpm)
+        bpm = clamp_bpm(bpm)
+        self.gateway.set_bpm(bpm)
+        self.live.bpm = bpm
         if persist:
-            self.midi_clock.bpm = self.bpm
-        self.gateway.set_bpm(self.bpm)
-        return self.bpm
+            self.midi_clock.bpm = bpm
+        return bpm
 
     def start(self) -> None:
         self.gateway.start_transport()
-        self.playing = True
+        self.live.playing = True
 
     def stop(self) -> None:
         self.gateway.stop_transport()
-        self.playing = False
+        self.live.playing = False

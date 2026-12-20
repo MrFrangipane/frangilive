@@ -77,7 +77,7 @@ class TestStartup(unittest.TestCase):
         self.assertNotIn("clock start", self.log)
         self.assertNotIn("program", self.log)
         self.assertNotIn("patch", self.log)
-        self.assertEqual(list(self.app.connections), [])
+        self.assertEqual(list(self.app.patch.connections), [])
 
     def test_live_cue_is_recalled_once_after_outputs_run(self):
         self.log.clear()
@@ -88,7 +88,7 @@ class TestStartup(unittest.TestCase):
         self.assertEqual(recall.count("patch"), 1)
         self.assertEqual(self.clock.program_changes, [("Elektron Digitakt MIDI", 1, 5)])
         self.assertEqual(self.app.live_bpm, 150.0)
-        self.assertEqual(len(self.app.connections), 1)
+        self.assertEqual(len(self.app.patch.connections), 1)
 
     def test_engine_gets_the_configured_settings(self):
         start_app(self.app, self.config)

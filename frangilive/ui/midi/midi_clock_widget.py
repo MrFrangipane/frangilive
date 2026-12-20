@@ -38,6 +38,9 @@ class _ClockWires:
     def would_create_cycle_between(source_name: str, target_name: str) -> bool:
         return False
 
+    def involving(self, device_name: str) -> list[ClockWire]:
+        return [w for w in self.connections if device_name in (w.source_device.name, w.target_device.name)]
+
 
 class MidiClockWidget(PatcherWidget):
     """

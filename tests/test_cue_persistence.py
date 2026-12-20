@@ -158,7 +158,7 @@ class TestCuePersistence(unittest.TestCase):
         self.assertEqual(app.cues.live_index, 0)
         self.assertEqual(app.cues.live_cue.name, "Song 1")
         # The live cue's state is recalled; its tempo is live, not the project tempo
-        self.assertEqual(list(app.connections), [conn])
+        self.assertEqual(list(app.patch.connections), [conn])
         self.assertEqual(app.live_bpm, 132.0)
         self.assertEqual(app.midi_clock.bpm, 120.0)
 
@@ -180,7 +180,7 @@ class TestCuePersistence(unittest.TestCase):
         app2.recall_live_cue()
         self.assertEqual(len(app2.cues), 1)
         self.assertEqual(app2.cues[0].name, "Live Track 1")
-        self.assertEqual(len(app2.connections), 1)
+        self.assertEqual(len(app2.patch.connections), 1)
 
     def test_recalled_tempo_is_not_saved_as_project_tempo(self):
         repo = JsonCueRepository(file_path=self.cues_json_path)

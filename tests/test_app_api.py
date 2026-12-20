@@ -21,25 +21,34 @@ class TestFacade(unittest.TestCase):
                      "manage_engine", "midi_clock_gateway", "cue_repo", "device_repo"):
             self.assertFalse(hasattr(self.app, name), name)
 
-    def test_connections_are_a_snapshot(self):
-        connections = self.app.connections
-        self.assertIsInstance(connections, tuple)
+    def test_patch_is_an_immutable_value(self):
+        patch = self.app.patch
+        self.assertIsInstance(patch.connections, tuple)
         self.app.empty_patch()
-        self.assertEqual(len(connections), 1)
-        self.assertEqual(self.app.connections, ())
+        self.assertEqual(len(patch.connections), 1)
+        self.assertEqual(self.app.patch.connections, ())
 
-    def test_connections_between_and_cycles(self):
-        self.assertEqual(len(self.app.connections_between("Digitakt", "Main LR")), 1)
-        self.assertEqual(self.app.connections_between("Main LR", "Digitakt"), [])
-        self.assertTrue(self.app.would_create_cycle_between("Main LR", "Digitakt"))
-        self.assertFalse(self.app.would_create_cycle_between("Digitakt", "Main LR"))
+    def test_patch_queries(self):
+        self.assertEqual(len(self.app.patch.between("Digitakt", "Main LR")), 1)
+        self.assertEqual(self.app.patch.between("Main LR", "Digitakt"), [])
+        self.assertTrue(self.app.patch.would_create_cycle_between("Main LR", "Digitakt"))
+        self.assertFalse(self.app.patch.would_create_cycle_between("Digitakt", "Main LR"))
 
     def test_set_connection_ports(self):
-        connection = self.app.connections[0]
+        connection = self.app.patch.connections[0]
         output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertTrue(self.app.set_connection_ports(connection, output.name, connection.target_port.name))
-        self.assertEqual(self.app.connections[0].source_port, output)
+        self.assertEqual(self.app.patch.connections[0].source_port, output)
         self.assertFalse(self.app.set_connection_ports(connection, output.name, connection.target_port.name))  # Gone
+
+    def test_connection_commands_find_connections_by_ports(self):
+        connection = self.app.patch.connections[0]
+        self.assertTrue(self.app.set_connection_level(connection, -6.0))
+        self.assertTrue(self.app.set_connection_level(connection, -3.0))  # Read before the change: same ports
+        self.assertEqual(self.app.patch.connections[0].level_db, -3.0)
+        self.assertTrue(self.app.disconnect(connection))
+        self.assertFalse(self.app.disconnect(connection))
+        self.assertEqual(self.app.patch.connections, ())
 
     def test_cue_list_view_is_read_only(self):
         add_cue(self.app, Cue("A"))
@@ -58,10 +67,10 @@ class TestFacade(unittest.TestCase):
         self.app.go()
         self.assertEqual((cues.live_index, cues.live_cue.name), (0, "A"))  # A view: follows the app
 
-    def test_live_state(self):
-        self.assertEqual(set(self.app.live_state()), {PATCH_KEY, TEMPO_KEY})
+    def test_live_actions(self):
+        self.assertEqual(set(self.app.live_actions()), {PATCH_KEY, TEMPO_KEY})
         self.assertTrue(self.app.send_program_change_to("Digitakt", 3, 9))
-        self.assertIn(("pc", "Digitakt", 3), self.app.live_state())
+        self.assertIn(("pc", "Digitakt", 3), self.app.live_actions())
 
     def test_transport_and_tempos(self):
         self.assertFalse(self.app.is_playing)

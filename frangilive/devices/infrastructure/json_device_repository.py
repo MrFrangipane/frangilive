@@ -15,8 +15,7 @@ class JsonDeviceRepository(DeviceRepository):
             data = json.load(f)
 
         devices = []
-        # "audio_instruments": files generated before the rename to Device
-        for device_data in data.get("devices", data.get("audio_instruments", [])):
+        for device_data in data.get("devices", []):
             inputs = [AudioPort(name=p["name"], left=p["left"], right=p.get("right")) for p in device_data.get("inputs", [])]
             outputs = [AudioPort(name=p["name"], left=p["left"], right=p.get("right")) for p in device_data.get("outputs", [])]
             devices.append(Device(

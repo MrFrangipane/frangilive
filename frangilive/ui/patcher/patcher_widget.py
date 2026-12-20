@@ -45,7 +45,6 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         self._app = app
         self._config = config if config is not None else PatcherWidgetConfig()
-        self._patcher = self._patcher_view(app)
         self._device_library = app.device_library
         self._selected_key = None
 
@@ -89,8 +88,15 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         return app.patch_changed
 
     def _patcher_view(self, app: FrangiliveApp):
-        """Object whose `connections` are drawn, and that answers `would_create_cycle_between`: the app itself."""
-        return app
+        """
+        Object whose `connections` are drawn, and that answers `would_create_cycle_between` and `involving`:
+        the app's patch. Read again on each use: the patch is immutable, each change makes a new one.
+        """
+        return app.patch
+
+    @property
+    def _patcher(self):
+        return self._patcher_view(self._app)
 
     def _outputs(self, device: Device) -> list:
         return device.outputs
@@ -568,10 +574,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
                 lambda: self._select_default_port(device, is_output=False)
             )
 
-        dev_conns = [
-            c for c in self._patcher.connections
-            if c.source_device == device or c.target_device == device
-        ]
+        dev_conns = self._patcher.involving(device.name)
         if dev_conns:
             menu.addSeparator()
             disc_action = menu.addAction(f"Disconnect All ({len(dev_conns)} connections)")
@@ -626,19 +629,9 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self.refresh()  # The app refreshed the canvas before the new wire was selected; a failure ends a drag
 
     def disconnect_connection(self, connection: AudioConnection):
-        success = self._app.disconnect(
-            connection.source_device.name,
-            connection.source_port.name,
-            connection.target_device.name,
-            connection.target_port.name,
-        )
-        if not success:
+        if not self._app.disconnect(connection):
             self.refresh()
 
     def _disconnect_device_connections(self, device: Device):
-        to_disconnect = [
-            c for c in list(self._patcher.connections)
-            if c.source_device == device or c.target_device == device
-        ]
-        for conn in to_disconnect:
+        for conn in self._patcher.involving(device.name):
             self.disconnect_connection(conn)

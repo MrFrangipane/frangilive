@@ -136,14 +136,14 @@ class Cue:
 
     # -- Editing --------------------------------------------------------------
 
-    def capture(self, live_state: Mapping[StateKey, CueAction], keys: Iterable[StateKey]) -> None:
+    def capture(self, live_actions: Mapping[StateKey, CueAction], keys: Iterable[StateKey]) -> None:
         """
-        Records the live state for the given keys. A key the cue already sets is updated in place (its last
+        Records the live state (as live_actions() gives it) for the given keys. A key the cue already sets is updated in place (its last
         action, the one that wins); other keys are appended in apply order. Events and order are untouched.
         """
         appended = []
         for key in keys:
-            live = live_state.get(key)
+            live = live_actions.get(key)
             if live is None:
                 continue
             index = next((i for i in range(len(self.actions) - 1, -1, -1)

@@ -10,6 +10,8 @@ if TYPE_CHECKING:
 from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 
+ConnectionKey = tuple[str, str, str, str]  # Source device, source port, target device, target port (names)
+
 
 @dataclass(frozen=True)
 class AudioConnectionSnapshot:
@@ -54,6 +56,11 @@ class AudioConnection:
     def __post_init__(self):
         if not math.isfinite(self.level_db) or self.level_db > 770.0:
             raise ValueError("Level must be finite and produce a representable gain")
+
+    @property
+    def key(self) -> ConnectionKey:
+        """Identifies the connection within a patch, whatever its level."""
+        return self.source_device.name, self.source_port.name, self.target_device.name, self.target_port.name
 
     def to_snapshot(self) -> AudioConnectionSnapshot:
         return AudioConnectionSnapshot(

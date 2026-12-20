@@ -30,15 +30,15 @@ class TestAppEvents(unittest.TestCase):
         app = self.app
         self.assertEqual(self.emitted(lambda: app.connect(*self.key)), [PATCH])
         self.assertEqual(self.emitted(lambda: app.connect(*self.key)), [])  # Already there: nothing changed
-        self.assertEqual(self.emitted(lambda: app.set_connection_level(*self.key, -6.0)), [PATCH])
-        self.assertEqual(self.emitted(lambda: app.set_connection_level("Nope", "x", "Main LR", "y", 0.0)), [])
-        connection = app.connections[0]
+        connection = app.patch.connections[0]
+        self.assertEqual(self.emitted(lambda: app.set_connection_level(connection, -6.0)), [PATCH])
         output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertEqual(self.emitted(
             lambda: app.set_connection_ports(connection, output.name, connection.target_port.name)), [PATCH])
-        self.assertEqual(self.emitted(lambda: app.disconnect(*self.key)), [])  # Moved: the old ports are free
+        # Moved: no connection on the old ports any more
+        self.assertEqual(self.emitted(lambda: app.set_connection_level(connection, 0.0)), [])
+        self.assertEqual(self.emitted(lambda: app.disconnect(connection)), [])
         self.assertEqual(self.emitted(app.empty_patch), [PATCH])
-        self.assertEqual(self.emitted(app.clear_connections), [PATCH])
 
     def test_midi_commands(self):
         app = self.app
@@ -102,7 +102,7 @@ class TestAppEvents(unittest.TestCase):
 
     def test_queries_emit_nothing(self):
         app = self.app
-        self.assertEqual(self.emitted(lambda: (app.connections, app.cues, app.live_state(), app.live_bpm,
+        self.assertEqual(self.emitted(lambda: (app.patch, app.cues, app.live_actions(), app.live_bpm,
                                                app.is_playing, app.is_live_cue_modified(), app.capture_keys(),
                                                app.save_cues())), [])
 
