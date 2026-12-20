@@ -10,9 +10,9 @@ from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.jack.native_line_process import NativeLineProcess
+from frangilive.live.domain.live_state import LiveState
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from frangilive.patcher.domain.patcher import Patcher
 
 
 class MatrixRoutingTest(unittest.TestCase):
@@ -27,51 +27,51 @@ class MatrixRoutingTest(unittest.TestCase):
     def test_connection_levels_apply_to_both_channels_and_update(self):
         source = Device("source", outputs=[AudioPort("out", "source:1", "source:2")])
         target = Device("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         connection = AudioConnection(source, source.outputs[0], target, target.inputs[0], level_db=-6.0)
         self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         use_case.apply_connections([connection])
         gain = 10 ** (-6.0 / 20)
         self.assertEqual(self.process.stdin.getvalue(), f"MATRIX 0,0,{gain} 1,1,{gain}\n")
-        self.assertTrue(use_case.set_level("source", "out", "target", "in", 3.0))
-        self.assertEqual(patcher.connections[0].level_db, 3.0)
-        self.assertTrue(use_case.disconnect("source", "out", "target", "in"))
+        self.assertTrue(use_case.set_level(live.patch.connections[0], 3.0))
+        self.assertEqual(live.patch.connections[0].level_db, 3.0)
+        self.assertTrue(use_case.disconnect(live.patch.connections[0]))
 
     def test_six_db_boost_reaches_both_matrix_channels(self):
         source = Device("source", outputs=[AudioPort("out", "source:1", "source:2")])
         target = Device("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.assertTrue(use_case.connect("source", "out", "target", "in"))
-        self.assertTrue(use_case.set_level("source", "out", "target", "in", 6.0))
+        self.assertTrue(use_case.set_level(live.patch.connections[0], 6.0))
         gain = 10 ** (6.0 / 20)
         self.assertEqual(self.process.stdin.getvalue().splitlines()[-1],
                          f"MATRIX 0,0,{gain} 1,1,{gain}")
-        self.assertEqual(patcher.connections[0].level_db, 6.0)
+        self.assertEqual(live.patch.connections[0].level_db, 6.0)
 
     def test_invalid_level_does_not_change_patch(self):
         source = Device("source", outputs=[AudioPort("out", "source:1")])
         target = Device("target", inputs=[AudioPort("in", "sink:1")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         self.assertTrue(use_case.connect("source", "out", "target", "in"))
         with self.assertRaises(ValueError):
-            use_case.set_level("source", "out", "target", "in", math.nan)
-        self.assertEqual(patcher.connections[0].level_db, 0.0)
+            use_case.set_level(live.patch.connections[0], math.nan)
+        self.assertEqual(live.patch.connections[0].level_db, 0.0)
 
     def test_level_change_failure_keeps_previous_connection(self):
         source = Device("source", outputs=[AudioPort("out", "source:1")])
         target = Device("target", inputs=[AudioPort("in", "sink:1")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         use_case.connect("source", "out", "target", "in")
         self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         self.process.stdout = io.StringIO("ERR invalid command\n")
         with self.assertRaises(RuntimeError):
-            use_case.set_level("source", "out", "target", "in", -6.0)
-        self.assertEqual(patcher.connections[0].level_db, 0.0)
+            use_case.set_level(live.patch.connections[0], -6.0)
+        self.assertEqual(live.patch.connections[0].level_db, 0.0)
         self.assertEqual(self.system._levels[("source:1", "sink:1")], 0.0)
 
     def test_routes_are_queued_until_matrix_runs(self):
@@ -85,8 +85,8 @@ class MatrixRoutingTest(unittest.TestCase):
     def test_cue_transition_sends_one_complete_matrix(self):
         source = Device("source", outputs=[AudioPort("out", "source:1", "source:2")])
         target = Device("target", inputs=[AudioPort("in", "sink:1", "sink:2")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         connection = AudioConnection(source, source.outputs[0], target, target.inputs[0])
         self.system._matrix = NativeLineProcess("jack-matrix", self.process)
         use_case.apply_connections([connection])
@@ -100,8 +100,8 @@ class MatrixRoutingTest(unittest.TestCase):
         source = Device("source", outputs=[AudioPort("first", "source:1"),
                                                     AudioPort("second", "source:2")])
         target = Device("target", inputs=[AudioPort("in", "sink:1")])
-        patcher = Patcher(DeviceLibrary("test", [source, target]))
-        use_case = ManageConnectionsUseCase(self.system, patcher)
+        live = LiveState()
+        use_case = ManageConnectionsUseCase(self.system, live, DeviceLibrary("test", [source, target]))
         first = AudioConnection(source, source.outputs[0], target, target.inputs[0])
         second = AudioConnection(source, source.outputs[1], target, target.inputs[0])
         use_case.apply_connections([first])
@@ -109,10 +109,10 @@ class MatrixRoutingTest(unittest.TestCase):
         self.process.stdout = io.StringIO("ERR invalid command\nOK\n")
         with self.assertRaises(RuntimeError):
             use_case.apply_connections([second])
-        self.assertEqual(patcher.connections, [first])
+        self.assertEqual(live.patch.connections, (first,))
         use_case.apply_connections([second])
         self.assertEqual(self.process.stdin.getvalue(), "MATRIX 1,0\nMATRIX 1,0\n")
-        self.assertEqual(patcher.connections, [second])
+        self.assertEqual(live.patch.connections, (second,))
 
     def test_clear_only_disables_matrix_routes(self):
         self.system._matrix = NativeLineProcess("jack-matrix", self.process)

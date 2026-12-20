@@ -21,12 +21,12 @@ from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
+from frangilive.live.domain.live_state import LiveState
 from frangilive.midi.application.manage_midi_clock import ManageMidiClockUseCase
 from frangilive.midi.domain.midi_clock import MidiClock
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
 from frangilive.patcher.domain.audio_connection import AudioConnection, AudioConnectionSnapshot
-from frangilive.patcher.domain.patcher import Patcher
 from tests.app_fixtures import make_app
 
 
@@ -50,21 +50,25 @@ class _Fixture(unittest.TestCase):
             outputs=[],
         )
         self.library = DeviceLibrary(name="TestLib", devices=[self.inst_a, self.inst_b, self.inst_c])
-        self.patcher = Patcher(device_library=self.library)
+        self.live = LiveState()
         self.mock_audio = MockAudioSystem()
-        self.manage_connections = ManageConnectionsUseCase(router_gateway=self.mock_audio, patcher=self.patcher)
+        self.manage_connections = ManageConnectionsUseCase(self.mock_audio, self.live, self.library)
         self.cue_list = CueList()
         self.clock = MockMidiClock()
-        self.manage_midi_clock = ManageMidiClockUseCase(self.clock, self.cue_list.midi_clock, self.library)
+        self.manage_midi_clock = ManageMidiClockUseCase(self.clock, self.cue_list.midi_clock, self.live, self.library)
         self.manage_cues = ManageCuesUseCase(
             cue_list=self.cue_list,
             manage_connections=self.manage_connections,
-            patcher=self.patcher,
             manage_midi_clock=self.manage_midi_clock,
+            live=self.live,
         )
         self.conn1 = AudioConnection(self.inst_a, self.inst_a.outputs[0], self.inst_b, self.inst_b.inputs[0])
         self.conn2 = AudioConnection(self.inst_b, self.inst_b.outputs[0], self.inst_c, self.inst_c.inputs[0])
         self.conn3 = AudioConnection(self.inst_a, self.inst_a.outputs[1], self.inst_b, self.inst_b.inputs[1])
+
+    @property
+    def connections(self) -> list[AudioConnection]:
+        return list(self.live.patch.connections)
 
     def pc(self, device=None, channel=1, program=0, port=None):
         return SendMidiProgramChange.for_device(device or self.inst_a, channel, program, port)
@@ -227,13 +231,13 @@ class TestManageCues(_Fixture):
         self.assertEqual(self.manage_cues.go().name, "Intro")
         self.assertEqual(self.clock.program_changes, [("SynthA MIDI", 1, 1)])
         self.assertEqual(self.clock.bpm, 100.0)
-        self.assertEqual(self.patcher.connections, [self.conn1])
+        self.assertEqual(self.connections, [self.conn1])
         self.assertEqual(self.manage_cues.go().name, "Verse")
         self.assertEqual(self.clock.program_changes[-1], ("Interface*Port 1", 1, 2))
-        self.assertEqual(len(self.patcher.connections), 2)
+        self.assertEqual(len(self.connections), 2)
         self.manage_cues.go()
         self.assertEqual(self.clock.bpm, 140.0)
-        self.assertEqual(len(self.patcher.connections), 2)  # Solo does not touch the patch
+        self.assertEqual(len(self.connections), 2)  # Solo does not touch the patch
         self.assertIsNone(self.manage_cues.go())
 
     def test_go_fires_duplicates_too(self):
@@ -246,14 +250,14 @@ class TestManageCues(_Fixture):
         self.manage_cues.select_cue(2)
         self.manage_cues.go()
         self.assertEqual(self.clock.bpm, 140.0)
-        self.assertEqual(self.patcher.connections, [])
+        self.assertEqual(self.connections, [])
         self.assertEqual(self.clock.program_changes, [])
 
     def test_selecting_does_not_fire(self):
         self._show()
         self.manage_cues.select_cue(1)
         self.assertEqual(self.clock.program_changes, [])
-        self.assertEqual(self.patcher.connections, [])
+        self.assertEqual(self.connections, [])
         self.assertIsNone(self.cue_list.live_index)
 
     def test_jump_recalls_resolved_state_in_apply_order(self):
@@ -270,7 +274,7 @@ class TestManageCues(_Fixture):
         self._show()
         self.manage_cues.jump_to_cue(2)
         self.assertEqual(self.clock.bpm, 140.0)
-        self.assertEqual(len(self.patcher.connections), 2)  # Tracked from Verse
+        self.assertEqual(len(self.connections), 2)  # Tracked from Verse
         self.assertEqual(self.clock.program_changes, [("Interface*Port 1", 1, 2)])
         self.assertEqual((self.cue_list.live_index, self.cue_list.standby_index), (2, None))
 
@@ -281,7 +285,7 @@ class TestManageCues(_Fixture):
         self.assertEqual(self.clock.program_changes, [("Interface*Port 1", 1, 2)])
 
         self.manage_cues.go_to_first_cue()
-        self.assertEqual(self.patcher.connections, [self.conn1])
+        self.assertEqual(self.connections, [self.conn1])
         self.assertEqual(self.clock.program_changes[-1], ("SynthA MIDI", 1, 1))
         self.manage_cues.go_to_previous_cue()
         self.assertEqual(self.cue_list.live_index, 0)
@@ -295,7 +299,7 @@ class TestManageCues(_Fixture):
     def test_recalled_tempo_is_not_the_project_tempo(self):
         self._show()
         self.manage_cues.go()
-        self.assertEqual(self.manage_midi_clock.bpm, 100.0)
+        self.assertEqual(self.live.bpm, 100.0)
         self.assertEqual(self.cue_list.midi_clock.bpm, 120.0)
         self.manage_midi_clock.set_bpm(90)
         self.assertEqual(self.cue_list.midi_clock.bpm, 90.0)
@@ -306,9 +310,9 @@ class TestManageCues(_Fixture):
         self.assertFalse(self.manage_midi_clock.send_program_change_to("MasterC", 1, 1))
         self.assertFalse(self.manage_midi_clock.send_program_change_to("EffectB", 0, 1))
         self.assertEqual(self.clock.program_changes, [("Interface*Port 2", 16, 127)])
-        self.assertEqual(self.manage_midi_clock.last_program("EffectB", 16), 127)
+        self.assertEqual(self.live.last_program("EffectB", 16), 127)
 
-    def test_live_state_capture_and_modified(self):
+    def test_live_actions_capture_and_modified(self):
         self.manage_connections.connect("SynthA", "Out1", "EffectB", "In1")
         self.manage_midi_clock.send_program_change_to("SynthA", 1, 5)
         self.assertFalse(self.manage_cues.is_live_cue_modified())  # No live cue
@@ -357,14 +361,14 @@ class TestManageCues(_Fixture):
         removed = self.manage_cues.delete_cue(1)
         self.assertEqual(removed.name, "Verse")
         self.assertEqual(self.cue_list.live_cue.name, "Solo")  # Takes its place
-        self.assertEqual(self.patcher.connections, [self.conn1])  # Resolved: Intro's patch
+        self.assertEqual(self.connections, [self.conn1])  # Resolved: Intro's patch
         self.assertEqual(self.clock.bpm, 140.0)
         self.assertEqual(self.clock.program_changes[sent:], [("SynthA MIDI", 1, 1)])
 
         self.manage_cues.delete_cue(0)
         self.manage_cues.delete_cue()
         self.assertEqual(len(self.cue_list), 0)
-        self.assertEqual(self.patcher.connections, [])
+        self.assertEqual(self.connections, [])
         self.assertIsNone(self.manage_cues.delete_cue())
 
     def test_delete_defaults_to_standby(self):
@@ -379,7 +383,7 @@ class TestManageCues(_Fixture):
         self.add("Cue 2", ApplyAudioPatch((self.conn1, self.conn3)))
         self.manage_cues.go()
         self.assertEqual(self.mock_audio.remove_all_calls, 0)
-        self.assertCountEqual(self.patcher.connections, [self.conn1, self.conn2])
+        self.assertCountEqual(self.connections, [self.conn1, self.conn2])
 
         self.mock_audio.connect_calls.clear()
         self.mock_audio.disconnect_calls.clear()
@@ -388,7 +392,7 @@ class TestManageCues(_Fixture):
         self.assertEqual(self.mock_audio.remove_all_calls, 0)
         self.assertEqual(self.mock_audio.disconnect_calls, [("sys:out3", "sys:in4")])
         self.assertEqual(self.mock_audio.connect_calls, [("sys:out2", "sys:in3")])
-        self.assertCountEqual(self.patcher.connections, [self.conn1, self.conn3])
+        self.assertCountEqual(self.connections, [self.conn1, self.conn3])
 
 
 class TestSnapshots(_Fixture):
@@ -511,15 +515,15 @@ class TestAppCueMethods(unittest.TestCase):
         self.assertIs(app.cues.live_cue, cue1)
 
         app.empty_patch()
-        self.assertEqual(len(app.connections), 0)
+        self.assertEqual(len(app.patch.connections), 0)
         self.assertTrue(app.is_live_cue_modified())
 
         app.go_to_first_cue()
-        self.assertEqual(len(app.connections), 1)
+        self.assertEqual(len(app.patch.connections), 1)
 
         self.assertIs(app.delete_cue(), cue1)
         self.assertEqual(len(app.cues), 0)
-        self.assertEqual(len(app.connections), 0)
+        self.assertEqual(len(app.patch.connections), 0)
 
 
 if __name__ == "__main__":

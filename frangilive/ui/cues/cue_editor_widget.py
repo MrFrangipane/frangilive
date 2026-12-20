@@ -327,7 +327,7 @@ class CueEditorWidget(QWidget):
             programs.addAction(device.name, lambda name=device.name: self.add_program_change(name))
 
     def _live_action(self, key) -> CueAction:
-        return self._app.live_state()[key]
+        return self._app.live_actions()[key]
 
     def add_program_change(self, device_name: str) -> None:
         """Adds a program change to a device: its clock channel if it gets the clock, its last program sent."""

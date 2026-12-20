@@ -1,103 +1,93 @@
 from dataclasses import replace
 
 from frangilive.audio.interfaces.audio_router import AudioRouterGateway
+from frangilive.devices.domain.device_library import DeviceLibrary
+from frangilive.live.domain.live_state import LiveState
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from frangilive.patcher.domain.patcher import Patcher
+from frangilive.patcher.domain.patch import Patch
 
 
 class ManageConnectionsUseCase:
-    def __init__(self, router_gateway: AudioRouterGateway, patcher: Patcher):
+    """
+    Changes the live audio patch: builds the new Patch, sends its routes to the router, then makes it live.
+    Existing connections are found by their ports (AudioConnection.key), so a connection read before a level
+    change still designates the same connection.
+    """
+
+    def __init__(self, router_gateway: AudioRouterGateway, live: LiveState, device_library: DeviceLibrary):
         self.router_gateway = router_gateway
-        self.patcher = patcher
+        self.live = live
+        self.device_library = device_library
 
     def connect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        source = self.patcher.device_library.get_device(source_name)
-        target = self.patcher.device_library.get_device(target_name)
-
-        if not source or not target:
-            return False
-
-        source_port = source.get_output(source_port_name)
-        target_port = target.get_input(target_port_name)
-
-        connection = AudioConnection(source, source_port, target, target_port)
-        if any(self._same_ports(connection, existing) for existing in self.patcher.connections):
-            return False
-
-        if not self.patcher.can_add_connection(connection):
-            return False
-
-        self.apply_connections([*self.patcher.connections, connection])
-        return True
-
-    def disconnect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        source = self.patcher.device_library.get_device(source_name)
-        target = self.patcher.device_library.get_device(target_name)
-
-        if not source or not target:
-            return False
-
-        source_port = source.get_output(source_port_name)
-        target_port = target.get_input(target_port_name)
-
-        probe = AudioConnection(source, source_port, target, target_port)
-        connection = next((c for c in self.patcher.connections if self._same_ports(probe, c)), None)
-        if connection is None:
-            return False
-
-        self.apply_connections([c for c in self.patcher.connections if c is not connection])
-        return True
-
-    @staticmethod
-    def _same_ports(a: AudioConnection, b: AudioConnection) -> bool:
-        return (a.source_device == b.source_device and a.source_port == b.source_port
-                and a.target_device == b.target_device and a.target_port == b.target_port)
-
-    def set_level(self, source_name: str, source_port_name: str, target_name: str,
-                  target_port_name: str, level_db: float) -> bool:
-        for connection in self.patcher.connections:
-            if (connection.source_device.name == source_name and connection.source_port.name == source_port_name
-                    and connection.target_device.name == target_name and connection.target_port.name == target_port_name):
-                updated = replace(connection, level_db=level_db)
-                self.apply_connections([updated if c is connection else c for c in self.patcher.connections])
-                return True
-        return False
-
-    def set_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
-        if not any(c is connection for c in self.patcher.connections):
+        """False for an unknown device or port, ports already connected, or a loop."""
+        source = self.device_library.get_device(source_name)
+        target = self.device_library.get_device(target_name)
+        if source is None or target is None:
             return False
         try:
-            updated = replace(connection, source_port=connection.source_device.get_output(source_port_name),
-                              target_port=connection.target_device.get_input(target_port_name))
+            connection = AudioConnection(source, source.get_output(source_port_name),
+                                         target, target.get_input(target_port_name))
         except ValueError:
             return False
-        if self._same_ports(connection, updated):
-            return True
-        if any(c is not connection and self._same_ports(c, updated) for c in self.patcher.connections):
+        if not self.live.patch.can_add(connection):
             return False
-        self.apply_connections([updated if c is connection else c for c in self.patcher.connections])
+        self._commit(self.live.patch.adding(connection))
         return True
 
-    def clear_all_connections(self) -> None:
+    def disconnect(self, connection: AudioConnection) -> bool:
+        if self.live.patch.find(connection.key) is None:
+            return False
+        self._commit(self.live.patch.removing(connection.key))
+        return True
+
+    def set_level(self, connection: AudioConnection, level_db: float) -> bool:
+        current = self.live.patch.find(connection.key)
+        if current is None:
+            return False
+        self._commit(self.live.patch.replacing(current.key, replace(current, level_db=level_db)))
+        return True
+
+    def set_ports(self, connection: AudioConnection, source_port_name: str, target_port_name: str) -> bool:
+        """Moves a connection to other ports of the same devices. False when these ports are taken."""
+        current = self.live.patch.find(connection.key)
+        if current is None:
+            return False
+        try:
+            moved = replace(current, source_port=current.source_device.get_output(source_port_name),
+                            target_port=current.target_device.get_input(target_port_name))
+        except ValueError:
+            return False
+        if moved.key == current.key:
+            return True
+        if self.live.patch.find(moved.key) is not None:
+            return False
+        self._commit(self.live.patch.replacing(current.key, moved))
+        return True
+
+    def clear(self) -> None:
         self.router_gateway.remove_all_connections()
-        self.patcher.connections.clear()
+        self.live.patch = Patch()
 
     def apply_connections(self, connections: list[AudioConnection]) -> None:
-        candidate = Patcher(self.patcher.device_library,
-                            [conn for conn in self.patcher.connections if conn in connections])
-        for conn in connections:
-            if conn not in candidate.connections and candidate.can_add_connection(conn):
-                candidate.add_connection(conn)
+        """Makes `connections` the live patch, skipping those that break its invariants (see Patch.applying)."""
+        self._commit(self.live.patch.applying(connections))
 
-        routes = []
-        for conn in candidate.connections:
-            source, target = conn.source_port, conn.target_port
-            routes.append((source.left, target.left, conn.level_db))
-            if source.is_stereo and target.is_stereo:
-                routes.append((source.right, target.right, conn.level_db))
-            elif source.is_stereo:
-                routes.append((source.right, target.left, conn.level_db))
-            elif target.is_stereo:
-                routes.append((source.left, target.right, conn.level_db))
-        self.router_gateway.set_connections(routes)
-        self.patcher.connections[:] = candidate.connections
+    def _commit(self, patch: Patch) -> None:
+        self.router_gateway.set_connections(_routes(patch))
+        self.live.patch = patch
+
+
+def _routes(patch: Patch) -> list[tuple[str, str, float]]:
+    """Matrix routes (JACK source port, JACK target port, level in dB): stereo/mono expansion happens here."""
+    routes = []
+    for connection in patch.connections:
+        source, target, level = connection.source_port, connection.target_port, connection.level_db
+        routes.append((source.left, target.left, level))
+        if source.is_stereo and target.is_stereo:
+            routes.append((source.right, target.right, level))
+        elif source.is_stereo:
+            routes.append((source.right, target.left, level))
+        elif target.is_stereo:
+            routes.append((source.left, target.right, level))
+    return routes

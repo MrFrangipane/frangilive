@@ -26,7 +26,7 @@ def _run_script(module: str) -> None:
 
 def _missing_icons() -> list[str]:
     devices = json.loads((_RESOURCES / "devices.json").read_text(encoding="utf-8"))
-    return [name for name in (i.get("icon_name") for i in devices.get("devices", devices.get("audio_instruments", [])))
+    return [name for name in (i.get("icon_name") for i in devices.get("devices", []))
             if name and not (_RESOURCES / "icons" / name).exists()]
 
 

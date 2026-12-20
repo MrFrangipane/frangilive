@@ -76,6 +76,6 @@ def start_app(app: FrangiliveApp, config: AppConfig) -> None:
     clock outputs run are dropped.
     """
     app.start_audio_engine(**config.engine_settings())
-    app.clear_connections()
+    app.empty_patch()
     app.start_clock_output()
     app.recall_live_cue()

@@ -112,12 +112,12 @@ class TestCueUI(_Base):
         self.cue_widget._btn_go.click()
         self.assertEqual(self.app.cues.live_index, 1)
         self.assertIsNone(self.app.cues.standby_index)
-        self.assertEqual(len(self.app.connections), 0)
+        self.assertEqual(len(self.app.patch.connections), 0)
         self.assertFalse(self.cue_widget._btn_go.isEnabled())  # End of list
 
         self.cue_widget._btn_prev.click()
         self.assertEqual(self.app.cues.live_index, 0)
-        self.assertEqual(len(self.app.connections), 1)
+        self.assertEqual(len(self.app.patch.connections), 1)
         self.cue_widget._btn_go.click()
         self.cue_widget._btn_first.click()
         self.assertEqual(self.app.cues.live_index, 0)
@@ -133,13 +133,13 @@ class TestCueUI(_Base):
         self.cue_widget._cue_list_widget.setCurrentRow(0)
         self.assertEqual(self.app.cues.standby_index, 0)
         self.assertEqual(self.app.cues.live_index, 1)
-        self.assertEqual(len(self.app.connections), 0)  # Not fired
+        self.assertEqual(len(self.app.patch.connections), 0)  # Not fired
         self.assertEqual(standby, [0])
         self.assertTrue(self.rows()[0].data(STANDBY_ROLE))
 
         self.cue_widget.go()
         self.assertEqual(self.app.cues.live_index, 0)
-        self.assertEqual(len(self.app.connections), 1)
+        self.assertEqual(len(self.app.patch.connections), 1)
 
     def test_tapping_a_row_keeps_the_scroll_position(self):
         for i in range(30):
@@ -289,13 +289,13 @@ class TestCueUI(_Base):
         self.assertEqual(len(self.app.cues), 1)
         self.assertEqual(self.app.cues.live_index, 0)
         self.assertEqual(self.cue_widget._cue_list_widget.count(), 1)
-        self.assertEqual(len(self.app.connections), 1)
+        self.assertEqual(len(self.app.patch.connections), 1)
 
         self.cue_widget.delete_cue()
         self.assertEqual(len(self.app.cues), 0)
         self.assertIsNone(self.app.cues.live_index)
         self.assertEqual(self.cue_widget._cue_list_widget.count(), 0)
-        self.assertEqual(len(self.app.connections), 0)
+        self.assertEqual(len(self.app.patch.connections), 0)
 
     def test_delete_targets_standby(self):
         for name in ("A", "B", "C"):
@@ -308,9 +308,9 @@ class TestCueUI(_Base):
 
     def test_empty_patch_clears_connections(self):
         self.connect_digitakt()
-        self.assertEqual(len(self.app.connections), 1)
+        self.assertEqual(len(self.app.patch.connections), 1)
         self.cue_widget.empty_patch()
-        self.assertEqual(len(self.app.connections), 0)
+        self.assertEqual(len(self.app.patch.connections), 0)
 
     def test_delete_button_hold_and_release_only_deletes_one_cue(self):
         for _ in range(3):

@@ -12,8 +12,9 @@ FrangiliveApp (frangilive/app.py): facade, the UI's only API
 application: ManageConnections · ManageCues · ManageMidiClock · ManageAudioEngine
   │                                  │
   ▼ mutates                          ▼ calls
-domain: Patcher, CueList,          interfaces: AudioRouterGateway, AudioEngineGateway,
-        MidiClock, DeviceLibrary               MidiClockGateway, DeviceRepository, CueRepository
+domain: LiveState, Patch,          interfaces: AudioRouterGateway, AudioEngineGateway,
+        CueList, MidiClock,                    MidiClockGateway, DeviceRepository, CueRepository
+        DeviceLibrary
                                      ▲ implemented by
                                    infrastructure: Jack* | Mock* | Json*
                                      │
@@ -31,13 +32,14 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 | Context | Responsibility | Key types |
 |---|---|---|
 | `devices` | The rig: devices, their audio ports (JACK port names, mono or stereo) and MIDI inputs (JACK port name patterns). Read-only at runtime. | `DeviceLibrary`, `Device`, `AudioPort`, `MidiPort` |
-| `patcher` | The audio patch: connections between device ports, with a level in dB. The connection graph is kept acyclic. | `Patcher`, `AudioConnection`, `ManageConnectionsUseCase` |
+| `patcher` | The audio patch: connections between device ports, with a level in dB. `Patch` is immutable and keeps its invariants: an acyclic device graph, and at most one connection per pair of ports (`AudioConnection.key`). | `Patch`, `AudioConnection`, `ManageConnectionsUseCase` |
+| `live` | What plays now, as last sent to the outputs: the patch, the live tempo, the transport, the last program per device channel. Runtime only, never persisted. | `LiveState`, `ProgramSent` |
 | `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. `JackAudioSystem` composes `JackServer` (aplay detection, `jack_control`), `OverwitchService` (systemd user unit) and `JackMatrixRouter`. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
-| `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`. | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
+| `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`, and turns the live state into actions (`live_actions()`). | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
 | `ui` | PySide6 widgets: Audio (patcher), MIDI (clock) and Cue (editor) contexts, the transport bar, the cue sidebar. | `MainWidget`, `PatcherWidget`, `CueWidget` |
 
-Dependencies point from `cues` to `patcher`, `midi` and `devices`, and from everything to `devices`. Nothing depends on `ui`.
+Dependencies point from `cues` to `patcher`, `midi`, `live` and `devices`, and from everything to `devices`. `live` holds a `Patch`, so its domain depends on `patcher`'s; the application layers of `patcher`, `midi` and `cues` depend on `live`. Nothing depends on `ui`.
 
 `frangilive/jack/` is not a context: it holds the infrastructure the JACK adapters share (`native_binary()`, `NativeLineProcess`, `PortWiringWorker`), used only by `JackMatrixRouter` and `JackMidiClock`.
 
@@ -45,8 +47,8 @@ Dependencies point from `cues` to `patcher`, `midi` and `devices`, and from ever
 
 Inside a context, packages follow the same layering (not every context has every layer):
 
-- **`domain/`**: plain dataclasses and rules, no I/O and no Qt. Mutable entities (`Cue`, `CueList`, `Patcher`, `MidiClock`) and frozen value objects (`AudioPort`, `MidiPort`, `AudioConnection`, actions, snapshots).
-- **`application/`**: use cases (`Manage*UseCase`). They mutate the domain and call gateways, keeping both in step (for example `ManageConnectionsUseCase.apply_connections` validates the new patch, then sends the matrix routes).
+- **`domain/`**: plain dataclasses and rules, no I/O and no Qt. Mutable entities (`Cue`, `CueList`, `MidiClock`, `LiveState`) and frozen value objects (`AudioPort`, `MidiPort`, `AudioConnection`, `Patch`, actions, snapshots).
+- **`application/`**: use cases (`Manage*UseCase`). They mutate the domain and call gateways, keeping both in step (for example `ManageConnectionsUseCase` builds the new `Patch`, sends its matrix routes, and only then makes it live). The use cases share one `LiveState`, owned by `FrangiliveApp`, and change it only once their gateway accepted the change.
 - **`interfaces/`**: abstract gateways and repositories (`ABC`s) that the application layer depends on.
 - **`infrastructure/`**: implementations. `Jack*` talk to JACK and the native processes (Linux only), `Mock*` log and record calls (other platforms, tests), `Json*` read and write files.
 
@@ -61,7 +63,7 @@ Inside a context, packages follow the same layering (not every context has every
 
 `FrangiliveApp` takes every collaborator as a required argument and imports no infrastructure.
 
-`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`connections`, a tuple; `cues`, a `CueListView` with positions and cues but no mutators; `live_state()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). The UI imports no `application` or `infrastructure` module. The app also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
+`FrangiliveApp` (`frangilive/app.py`) wires the use cases together and is the only API the UI uses. Its use cases and mutable domain objects are private. The UI reads state through read-only views (`patch`, the immutable live `Patch`; `cues`, a `CueListView` with positions and cues but no mutators; `live_actions()`, `live_bpm`, `is_playing`, `last_program()`, `midi_clock`, `device_library`) and changes it through commands (`connect`, `set_connection_ports`, `go`, `save_live_cue`, `set_midi_bpm`, and so on). `connect` takes device and port names; `disconnect`, `set_connection_ports` and `set_connection_level` take a connection of the patch, found by its ports, so one read before a level change still designates it. The UI imports no `application` or `infrastructure` module. The app also persists the MIDI clock setup as soon as it changes, because it is not part of any cue.
 
 ### Change events
 
@@ -69,7 +71,7 @@ The app announces changes with four `frangilive.events.Event`s: plain-Python obs
 
 | Event | Emitted by |
 |---|---|
-| `patch_changed` | `connect`, `disconnect`, `set_connection_ports`, `set_connection_level`, `empty_patch`, `clear_connections` |
+| `patch_changed` | `connect`, `disconnect`, `set_connection_ports`, `set_connection_level`, `empty_patch` |
 | `clock_changed` | MIDI clock setup changes, `set_midi_bpm`, transport start/stop, program changes |
 | `cues_changed` | Cue and action edits, `create_cue`, `save_live_cue`, `delete_cue`, `select_cue` (standby) |
 | `live_changed` | `create_cue` (the new cue is live) |
@@ -136,9 +138,9 @@ State actions have a `state_key()`; event actions (planned: transport start/stop
 
 ### Live state, capture and modified indicator
 
-`ManageCuesUseCase.live_state()` describes what is playing as the same kind of state actions: the current patch, the live tempo, and the last program sent per (device, channel), whatever sent it. Comparing it with the effective state at the live cue gives the "modified" indicator (●). **Save** and **New** call `Cue.capture(live_state, keys)`: each chosen key either updates the cue's winning action in place or is appended, in apply order.
+`live_actions(live)` (`frangilive/cues/domain/live_actions.py`) describes the `LiveState` as the same kind of state actions: the current patch, the live tempo, and the last program sent per (device, channel), whatever sent it. Comparing them with the effective state at the live cue gives the "modified" indicator (●). **Save** and **New** call `Cue.capture(live_actions, keys)`: each chosen key either updates the cue's winning action in place or is appended, in apply order.
 
-Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by hand) and the **live tempo** (`ManageMidiClockUseCase.bpm`, exposed as `FrangiliveApp.live_bpm`, which cues change). A tempo recalled by a cue is never saved as the project tempo.
+Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by hand) and the **live tempo** (`LiveState.bpm`, exposed as `FrangiliveApp.live_bpm`, which cues change). A tempo recalled by a cue is never saved as the project tempo.
 
 ### Snapshots and persistence
 
