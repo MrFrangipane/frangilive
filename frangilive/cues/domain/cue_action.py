@@ -176,14 +176,14 @@ class ProgramChangeSnapshot:
     port: str | None = None  # None: the device's first MIDI input
 
     def to_dict(self) -> dict[str, Any]:
-        data = {"type": self.TYPE, "instrument": self.device, "channel": self.channel, "program": self.program}
+        data = {"type": self.TYPE, "device": self.device, "channel": self.channel, "program": self.program}
         if self.port is not None:
             data["port"] = self.port
         return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProgramChangeSnapshot:
-        return cls(data["instrument"], int(data.get("channel", 1)), int(data["program"]), data.get("port"))
+        return cls(data["device"], int(data.get("channel", 1)), int(data["program"]), data.get("port"))
 
     def to_action(self, library: DeviceLibrary) -> SendMidiProgramChange:
         device = library.get_device(self.device)

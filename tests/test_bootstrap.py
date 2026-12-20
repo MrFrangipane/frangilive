@@ -10,7 +10,7 @@ from frangilive.cues.domain.cue_action import ApplyAudioPatch, SendMidiProgramCh
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.midi.infrastructure.mock_midi_clock import MockMidiClock
 from frangilive.patcher.domain.audio_connection import AudioConnection
-from tests.app_fixtures import InMemoryCueRepository, make_app
+from tests.app_fixtures import InMemoryProjectRepository, make_app
 from tests.device_fixtures import make_test_library
 
 
@@ -70,7 +70,7 @@ class TestStartup(unittest.TestCase):
         self.clock = _LoggedClock(self.log)
         self.config = AppConfig(audio_router=self.audio, audio_engine=self.audio, midi_clock=self.clock,
                                 interface_name="Babyface", buffer_size=256, connection_type="PCI", driver="dummy")
-        self.app = make_app(audio=self.audio, midi_clock=self.clock, cue_repo=InMemoryCueRepository(_live_cue_list()))
+        self.app = make_app(audio=self.audio, midi_clock=self.clock, project_repo=InMemoryProjectRepository.with_cues(_live_cue_list()))
 
     def test_building_the_app_starts_nothing_and_recalls_nothing(self):
         self.assertNotIn("engine start", self.log)
@@ -101,16 +101,17 @@ class TestStartup(unittest.TestCase):
 
 
 class TestBuildApp(unittest.TestCase):
-    def test_build_app_uses_the_configured_cue_file(self):
+    def test_build_app_uses_the_configured_project_file(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            cue_file = Path(temp_dir) / "show" / "cues.json"
+            project_file = Path(temp_dir) / "show" / "project.json"
             app = build_app(AppConfig(
                 audio_router=MockAudioSystem(), audio_engine=MockAudioSystem(), midi_clock=MockMidiClock(),
-                cue_file=cue_file,
-            ), save_cues_at_exit=False)
+                project_file=project_file,
+            ), save_at_exit=False)
             app.create_cue(name="Intro")
-            app.save_cues()
-            self.assertEqual([c["name"] for c in json.loads(cue_file.read_text())["cues"]], ["Intro"])
+            app.save_project()
+            data = json.loads(project_file.read_text())
+            self.assertEqual([c["name"] for c in data["cue_list"]["cues"]], ["Intro"])
 
 
 class TestAdapterSelection(unittest.TestCase):
@@ -124,7 +125,7 @@ class TestAdapterSelection(unittest.TestCase):
         config = default_config("darwin")
         self.assertEqual((config.interface_name, config.buffer_size, config.connection_type, config.driver),
                          ("Fireface", 128, "USB", "alsa"))
-        self.assertEqual(config.cue_file, Path("cues.json"))
+        self.assertEqual(config.project_file, Path("project.json"))
         self.assertIs(config.audio_router, config.audio_engine)
 
 

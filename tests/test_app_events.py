@@ -3,7 +3,8 @@ import unittest
 from frangilive.cues.domain.cue import Cue, CueColor
 from frangilive.cues.domain.cue_action import ApplyAudioPatch, SetTempo
 from frangilive.cues.domain.cue_list import CueList
-from tests.app_fixtures import InMemoryCueRepository, add_cue, make_app
+from frangilive.project.domain.project import Project
+from tests.app_fixtures import InMemoryProjectRepository, add_cue, make_app
 
 PATCH, CLOCK, CUES, LIVE = "patch", "clock", "cues", "live"
 RECALL = [LIVE, CUES, PATCH, CLOCK]
@@ -11,8 +12,8 @@ RECALL = [LIVE, CUES, PATCH, CLOCK]
 
 class TestAppEvents(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryCueRepository()
-        self.app = make_app(cue_repo=self.repo)
+        self.repo = InMemoryProjectRepository()
+        self.app = make_app(project_repo=self.repo)
         self.events: list[str] = []
         for name, event in ((PATCH, self.app.patch_changed), (CLOCK, self.app.clock_changed),
                             (CUES, self.app.cues_changed), (LIVE, self.app.live_changed)):
@@ -96,15 +97,18 @@ class TestAppEvents(unittest.TestCase):
         self.assertEqual(self.emitted(app.delete_cue), [CUES, LIVE, PATCH, CLOCK])  # Live A: nothing left
         self.assertEqual(self.emitted(app.delete_cue), [])
 
-    def test_load_cues(self):
-        self.repo.save_cues(CueList(cues=[Cue("Loaded")], live_index=0))
-        self.assertEqual(self.emitted(self.app.load_cues), RECALL)
+    def test_load_project(self):
+        self.repo.save(Project(cue_list=CueList(cues=[Cue("Loaded")], live_index=0)))
+        self.assertEqual(self.emitted(self.app.load_project), RECALL)
+
+    def test_default_ports_emit_nothing(self):
+        self.assertEqual(self.emitted(lambda: self.app.set_default_output("Digitakt", "Track 5")), [])
 
     def test_queries_emit_nothing(self):
         app = self.app
         self.assertEqual(self.emitted(lambda: (app.patch, app.cues, app.live_actions(), app.live_bpm,
                                                app.is_playing, app.is_live_cue_modified(), app.capture_keys(),
-                                               app.save_cues())), [])
+                                               app.save_project())), [])
 
 
 if __name__ == "__main__":

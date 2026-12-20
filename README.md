@@ -78,7 +78,7 @@ The archive contains the application and the native JACK matrix and MIDI clock; 
    ./frangilive-app/frangilive-app
    ```
 
-   Adjust the archive path if you downloaded it elsewhere; for the `curl` command above, use the location where you ran it. Keep the entire extracted `frangilive-app` directory together. The app saves `cues.json` in the current working directory: always launch from the same directory and back up that file.
+   Adjust the archive path if you downloaded it elsewhere; for the `curl` command above, use the location where you ran it. Keep the entire extracted `frangilive-app` directory together. The app saves `project.json` (cues, MIDI clock setup, default ports) in the current working directory: always launch from the same directory and back up that file.
 
 ### Update
 
@@ -126,7 +126,7 @@ The **Cue** context edits the standby cue: rename it, give it a colour (the swat
 
 A tempo recalled by a cue is not saved as the project tempo; setting the tempo by hand in the MIDI context is.
 
-The MIDI context is a master clock, drawn in the middle of the device circle. Drag from the clock to a device to send it MIDI clock and transport; devices without a MIDI input are greyed out. Tap a wire to choose what that device receives (**Clock**, **Transport**), set its MIDI channel, and step the program with **-** / **+**: each step sends the program change right away. The tap-a-wire controls are in the left column; **Start** / **Stop** and the tempo are in the top bar. The clock ticks continuously (24 per quarter note) so devices follow the tempo while stopped too. The project tempo and the wires are saved in `cues.json` as soon as they change. The wires are not part of cues; a tempo or a program change can be, as a cue action. **Save** records the last program sent to each device.
+The MIDI context is a master clock, drawn in the middle of the device circle. Drag from the clock to a device to send it MIDI clock and transport; devices without a MIDI input are greyed out. Tap a wire to choose what that device receives (**Clock**, **Transport**), set its MIDI channel, and step the program with **-** / **+**: each step sends the program change right away. The tap-a-wire controls are in the left column; **Start** / **Stop** and the tempo are in the top bar. The clock ticks continuously (24 per quarter note) so devices follow the tempo while stopped too. The project tempo and the wires are saved in `project.json` as soon as they change. The wires are not part of cues; a tempo or a program change can be, as a cue action. **Save** records the last program sent to each device.
 
 The MIDI inputs are:
 
@@ -172,7 +172,7 @@ uv run python -m frangilive.ui
 - **Windows / macOS**: the app opens in a 1024×600 window with `MockAudioSystem` and `MockMidiClock`. Nothing is routed or sent; the log shows what would be. Use this to work on the UI, cues and persistence.
 - **Linux**: the app runs fullscreen and uses JACK. Build the native clients first (`make -C native`, see [native/README.md](native/README.md)), and note that it stops and reconfigures the JACK server at startup (see [Set up a fresh Raspberry Pi](#set-up-a-fresh-raspberry-pi)).
 
-Cues are saved to `cues.json` in the working directory, so run it from a scratch directory if you do not want to touch a real cue file.
+The project is saved to `project.json` in the working directory, so run it from a scratch directory if you do not want to touch a real project file.
 
 ### Test
 

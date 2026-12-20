@@ -9,7 +9,6 @@ if TYPE_CHECKING:
 
 from frangilive.cues.domain.cue import Cue, CueSnapshot, new_cue_id
 from frangilive.cues.domain.cue_action import CueAction, StateKey
-from frangilive.midi.domain.midi_clock import MidiClock, MidiClockSnapshot
 
 
 @dataclass(frozen=True)
@@ -18,29 +17,20 @@ class CueListSnapshot:
     cues: tuple[CueSnapshot, ...] = ()
     live_index: int | None = None
     standby_index: int | None = None
-    midi_clock: MidiClockSnapshot = field(default_factory=MidiClockSnapshot)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cues": [c.to_dict() for c in self.cues],
             "live_index": self.live_index,
             "standby_index": self.standby_index,
-            "midi_clock": self.midi_clock.to_dict(),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CueListSnapshot:
-        if "live_index" in data:
-            live_index, standby_index = data.get("live_index"), data.get("standby_index")
-        else:
-            # Legacy: a single current cue, which was live; GO fires the next one
-            live_index = data.get("current_index")
-            standby_index = live_index + 1 if live_index is not None else None
         return cls(
             cues=tuple(CueSnapshot.from_dict(c) for c in data.get("cues", [])),
-            live_index=live_index,
-            standby_index=standby_index,
-            midi_clock=MidiClockSnapshot.from_dict(data.get("midi_clock", {})),
+            live_index=data.get("live_index"),
+            standby_index=data.get("standby_index"),
         )
 
     def to_cue_list(self, library: DeviceLibrary) -> CueList:
@@ -53,12 +43,11 @@ class CueList:
     An ordered list of cues with two positions:
     - live: the cue being played (None before the first GO),
     - standby: the cue GO fires next (None at the end of the list).
-    Selecting a cue moves standby only. The MIDI clock is project-wide and persisted alongside the cues.
+    Selecting a cue moves standby only.
     """
     cues: list[Cue] = field(default_factory=list)
     live_index: int | None = None
     standby_index: int | None = None
-    midi_clock: MidiClock = field(default_factory=MidiClock)
 
     def __post_init__(self):
         self.cues = list(self.cues)
@@ -184,7 +173,6 @@ class CueList:
             cues=tuple(cue.to_snapshot() for cue in self.cues),
             live_index=self.live_index,
             standby_index=self.standby_index,
-            midi_clock=self.midi_clock.to_snapshot(),
         )
 
     @classmethod
@@ -196,8 +184,7 @@ class CueList:
                 cue.id = new_cue_id()
             ids.add(cue.id)
             cues.append(cue)
-        return cls(cues=cues, live_index=snapshot.live_index, standby_index=snapshot.standby_index,
-                   midi_clock=MidiClock.from_snapshot(snapshot.midi_clock, library))
+        return cls(cues=cues, live_index=snapshot.live_index, standby_index=snapshot.standby_index)
 
     def __len__(self) -> int:
         return len(self.cues)

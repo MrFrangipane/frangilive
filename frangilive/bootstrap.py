@@ -13,9 +13,9 @@ from pathlib import Path
 from frangilive.app import FrangiliveApp
 from frangilive.audio.interfaces.audio_engine import AudioEngineGateway
 from frangilive.audio.interfaces.audio_router import AudioRouterGateway
-from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 from frangilive.midi.interfaces.midi_clock_gateway import MidiClockGateway
+from frangilive.project.infrastructure.json_project_repository import JsonProjectRepository
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,7 @@ class AppConfig:
     buffer_size: int = 128
     connection_type: str = "USB"
     driver: str = "alsa"
-    cue_file: Path = Path("cues.json")  # Relative to the working directory
+    project_file: Path = Path("project.json")  # Relative to the working directory
 
     def engine_settings(self) -> dict:
         return {
@@ -56,17 +56,17 @@ def default_config(platform: str = sys.platform) -> AppConfig:
     return AppConfig(audio_router=audio_router, audio_engine=audio_engine, midi_clock=midi_clock)
 
 
-def build_app(config: AppConfig, save_cues_at_exit: bool = True) -> FrangiliveApp:
+def build_app(config: AppConfig, save_at_exit: bool = True) -> FrangiliveApp:
     """Wires the app. Starts nothing and recalls no cue: start_app() does that."""
     app = FrangiliveApp(
         device_repo=JsonDeviceRepository(),
         audio_router=config.audio_router,
         audio_engine=config.audio_engine,
-        cue_repo=JsonCueRepository(config.cue_file),
+        project_repo=JsonProjectRepository(config.project_file),
         midi_clock=config.midi_clock,
     )
-    if save_cues_at_exit:
-        atexit.register(app.save_cues)  # Safety net next to the UI's save on quit
+    if save_at_exit:
+        atexit.register(app.save_project)  # Safety net next to the UI's save on quit
     return app
 
 

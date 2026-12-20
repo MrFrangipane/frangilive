@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import FrozenInstanceError
 
 from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
@@ -17,29 +18,18 @@ class TestDevice(unittest.TestCase):
         self.assertEqual(inst.get_default_input().name, "In L")
         self.assertEqual(inst.get_default_output().name, "Out Main")
 
-    def test_customize_default_input_and_output(self):
+    def test_rig_default_ports_and_read_only(self):
         inst = Device(
             name="TestSynth",
             inputs=[AudioPort(name="In L", left="sys:in_1"), AudioPort(name="In R", left="sys:in_2")],
-            outputs=[AudioPort(name="Out Main", left="sys:out_1"), AudioPort(name="Out Aux", left="sys:out_2")]
+            outputs=[AudioPort(name="Out Main", left="sys:out_1"), AudioPort(name="Out Aux", left="sys:out_2")],
+            default_input_name="In R",
+            default_output_name="Out Aux",
         )
-        inst.set_default_input("In R")
-        inst.set_default_output("Out Aux")
-
         self.assertEqual(inst.get_default_input().name, "In R")
         self.assertEqual(inst.get_default_output().name, "Out Aux")
-
-    def test_set_invalid_default_port_raises_value_error(self):
-        inst = Device(
-            name="TestSynth",
-            inputs=[AudioPort(name="In L", left="sys:in_1")],
-            outputs=[AudioPort(name="Out Main", left="sys:out_1")]
-        )
-        with self.assertRaises(ValueError):
-            inst.set_default_input("NonExistent")
-
-        with self.assertRaises(ValueError):
-            inst.set_default_output("NonExistent")
+        with self.assertRaises(FrozenInstanceError):  # A project chooses its own defaults: see PortDefaults
+            inst.default_input_name = "In L"
 
     def test_json_device_repository_loads_default_ports(self):
         repo = JsonDeviceRepository()
