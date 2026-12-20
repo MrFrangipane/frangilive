@@ -53,10 +53,10 @@ class AudioWirePanel(WirePanel):
                 with QSignalBlocker(combo):
                     combo.clear()
             return
-        self.source_label.setText(connection.source_instrument.name)
-        self.target_label.setText(connection.target_instrument.name)
-        for combo, ports, selected in ((self.source_port_combo, connection.source_instrument.outputs, connection.source_port),
-                                       (self.target_port_combo, connection.target_instrument.inputs, connection.target_port)):
+        self.source_label.setText(connection.source_device.name)
+        self.target_label.setText(connection.target_device.name)
+        for combo, ports, selected in ((self.source_port_combo, connection.source_device.outputs, connection.source_port),
+                                       (self.target_port_combo, connection.target_device.inputs, connection.target_port)):
             with QSignalBlocker(combo):
                 names = [port.name for port in ports]
                 if [combo.itemText(i) for i in range(combo.count())] != names:
@@ -78,7 +78,7 @@ class AudioWirePanel(WirePanel):
         except ValueError:
             success = False
         if success:
-            self._canvas.select((connection.source_instrument.name, source, connection.target_instrument.name, target))
+            self._canvas.select((connection.source_device.name, source, connection.target_device.name, target))
         else:
             self._canvas.refresh()  # Puts the combos back
 

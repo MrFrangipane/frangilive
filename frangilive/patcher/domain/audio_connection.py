@@ -7,24 +7,24 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 
 
 @dataclass(frozen=True)
 class AudioConnectionSnapshot:
     """Lightweight, fully immutable value object capturing a single connection."""
-    source_instrument: str
+    source_device: str
     source_port: str
-    target_instrument: str
+    target_device: str
     target_port: str
     level_db: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "source_instrument": self.source_instrument,
+            "source_instrument": self.source_device,
             "source_port": self.source_port,
-            "target_instrument": self.target_instrument,
+            "target_instrument": self.target_device,
             "target_port": self.target_port,
             "level_db": self.level_db,
         }
@@ -32,9 +32,9 @@ class AudioConnectionSnapshot:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AudioConnectionSnapshot:
         return cls(
-            source_instrument=data["source_instrument"],
+            source_device=data["source_instrument"],
             source_port=data["source_port"],
-            target_instrument=data["target_instrument"],
+            target_device=data["target_instrument"],
             target_port=data["target_port"],
             level_db=data.get("level_db", 0.0),
         )
@@ -45,9 +45,9 @@ class AudioConnectionSnapshot:
 
 @dataclass(frozen=True)
 class AudioConnection:
-    source_instrument: AudioInstrument
+    source_device: Device
     source_port: AudioPort
-    target_instrument: AudioInstrument
+    target_device: Device
     target_port: AudioPort
     level_db: float = 0.0
 
@@ -57,31 +57,31 @@ class AudioConnection:
 
     def to_snapshot(self) -> AudioConnectionSnapshot:
         return AudioConnectionSnapshot(
-            source_instrument=self.source_instrument.name,
+            source_device=self.source_device.name,
             source_port=self.source_port.name,
-            target_instrument=self.target_instrument.name,
+            target_device=self.target_device.name,
             target_port=self.target_port.name,
             level_db=self.level_db,
         )
 
     @classmethod
     def from_snapshot(cls, snapshot: AudioConnectionSnapshot, library: DeviceLibrary) -> AudioConnection:
-        src_inst = library.get_instrument(snapshot.source_instrument)
-        if src_inst is None:
+        source_device = library.get_device(snapshot.source_device)
+        if source_device is None:
             raise ValueError(
-                f"Source instrument '{snapshot.source_instrument}' not found in library '{library.name}'"
+                f"Source device '{snapshot.source_device}' not found in library '{library.name}'"
             )
-        tgt_inst = library.get_instrument(snapshot.target_instrument)
-        if tgt_inst is None:
+        target_device = library.get_device(snapshot.target_device)
+        if target_device is None:
             raise ValueError(
-                f"Target instrument '{snapshot.target_instrument}' not found in library '{library.name}'"
+                f"Target device '{snapshot.target_device}' not found in library '{library.name}'"
             )
-        src_port = src_inst.get_output(snapshot.source_port)
-        tgt_port = tgt_inst.get_input(snapshot.target_port)
+        src_port = source_device.get_output(snapshot.source_port)
+        tgt_port = target_device.get_input(snapshot.target_port)
         return cls(
-            source_instrument=src_inst,
+            source_device=source_device,
             source_port=src_port,
-            target_instrument=tgt_inst,
+            target_device=target_device,
             target_port=tgt_port,
             level_db=snapshot.level_db,
         )

@@ -22,8 +22,8 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
 
     def setUp(self):
         self.app = make_app()
-        digitakt = self.app.device_library.get_instrument("Digitakt")
-        main_lr = self.app.device_library.get_instrument("Main LR")
+        digitakt = self.app.device_library.get_device("Digitakt")
+        main_lr = self.app.device_library.get_device("Main LR")
         self.connection = AudioConnection(digitakt, digitakt.get_default_output(), main_lr,
                                           main_lr.get_default_input())
         add_cue(self.app, Cue("Fast", actions=[SetTempo(140), ApplyAudioPatch((self.connection,))]))
@@ -65,7 +65,7 @@ class TestWidgetsFollowTheApp(unittest.TestCase):
         self.app.start_midi_transport()
         self.assertEqual(self.bar.status_text, "120 BPM playing")
         self.app.connect_midi_clock("Digitakt")
-        self.assertEqual([w.target_instrument.name for w in self.midi.canvas._patcher.connections], ["Digitakt"])
+        self.assertEqual([w.target_device.name for w in self.midi.canvas._patcher.connections], ["Digitakt"])
 
     def test_cue_edits_from_elsewhere_reach_the_editor(self):
         cue = self.editor.cue

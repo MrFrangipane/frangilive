@@ -8,7 +8,7 @@ from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_action import ApplyAudioPatch, SendMidiProgramChange, SetTempo
 from frangilive.cues.domain.cue_list import CueList
 from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
@@ -23,18 +23,18 @@ class TestCuePersistence(unittest.TestCase):
         self.temp_path = Path(self.temp_dir.name)
         self.cues_json_path = self.temp_path / "cues.json"
 
-        self.inst_a = AudioInstrument(
+        self.inst_a = Device(
             name="SynthA",
             inputs=[AudioPort("In1", left=1)],
             outputs=[AudioPort("Out1", left=1)],
             midi_inputs=[MidiPort("USB", "SynthA MIDI")],
         )
-        self.inst_b = AudioInstrument(
+        self.inst_b = Device(
             name="EffectB",
             inputs=[AudioPort("In1", left=2)],
             outputs=[AudioPort("Out1", left=2)],
         )
-        self.library = DeviceLibrary(name="TestLib", audio_instruments=[self.inst_a, self.inst_b])
+        self.library = DeviceLibrary(name="TestLib", devices=[self.inst_a, self.inst_b])
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -48,13 +48,13 @@ class TestCuePersistence(unittest.TestCase):
         repo = JsonCueRepository(file_path=self.cues_json_path)
 
         conn = AudioConnection(
-            source_instrument=self.inst_a,
+            source_device=self.inst_a,
             source_port=self.inst_a.outputs[0],
-            target_instrument=self.inst_b,
+            target_device=self.inst_b,
             target_port=self.inst_b.inputs[0],
             level_db=-9.0,
         )
-        program_change = SendMidiProgramChange.for_instrument(self.inst_a, channel=2, program=12)
+        program_change = SendMidiProgramChange.for_device(self.inst_a, channel=2, program=12)
         cue1 = Cue(name="Intro", actions=[ApplyAudioPatch((conn,)), SetTempo(128), program_change])
         cue2 = Cue(name="Chorus")
         cue_list = CueList(cues=[cue1, cue2], live_index=0, standby_index=0)
@@ -134,13 +134,13 @@ class TestCuePersistence(unittest.TestCase):
 
         device_repo = FixtureDeviceRepository()
         library = device_repo.load_library()
-        digitakt = library.get_instrument("Digitakt")
-        main_lr = library.get_instrument("Main LR")
+        digitakt = library.get_device("Digitakt")
+        main_lr = library.get_device("Main LR")
 
         conn = AudioConnection(
-            source_instrument=digitakt,
+            source_device=digitakt,
             source_port=digitakt.get_default_output(),
-            target_instrument=main_lr,
+            target_device=main_lr,
             target_port=main_lr.get_default_input(),
         )
         pre_saved_cues = CueList(
@@ -169,8 +169,8 @@ class TestCuePersistence(unittest.TestCase):
 
         # Instance 1: Create cue and save
         app1 = make_app(device_repo=device_repo, audio=mock_audio, cue_repo=repo)
-        digitakt = app1.device_library.get_instrument("Digitakt")
-        main_lr = app1.device_library.get_instrument("Main LR")
+        digitakt = app1.device_library.get_device("Digitakt")
+        main_lr = app1.device_library.get_device("Main LR")
         app1.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
         app1.create_cue(name="Live Track 1")
         app1.save_cues()

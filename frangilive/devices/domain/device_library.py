@@ -1,27 +1,27 @@
 from dataclasses import dataclass, field
 
-from .audio_instrument import AudioInstrument
+from .device import Device
 
 
 @dataclass
 class DeviceLibrary:
     name: str
-    audio_instruments: list[AudioInstrument] = field(default_factory=list)
+    devices: list[Device] = field(default_factory=list)
 
     def __post_init__(self):
-        self._audio_instruments_index = {instrument.name: instrument for instrument in self.audio_instruments}
+        self._devices_index = {device.name: device for device in self.devices}
 
-    def get_instrument(self, name: str) -> AudioInstrument | None:
-        return self._audio_instruments_index.get(name)
-
-    @property
-    def instruments_with_midi(self) -> list[AudioInstrument]:
-        return [i for i in self.audio_instruments if i.has_midi]
+    def get_device(self, name: str) -> Device | None:
+        return self._devices_index.get(name)
 
     @property
-    def instruments_with_output(self) -> list[AudioInstrument]:
-        return [i for i in self.audio_instruments if i.outputs]
+    def devices_with_midi(self) -> list[Device]:
+        return [i for i in self.devices if i.has_midi]
 
     @property
-    def instruments_with_input(self) -> list[AudioInstrument]:
-        return [i for i in self.audio_instruments if i.inputs]
+    def devices_with_output(self) -> list[Device]:
+        return [i for i in self.devices if i.outputs]
+
+    @property
+    def devices_with_input(self) -> list[Device]:
+        return [i for i in self.devices if i.inputs]

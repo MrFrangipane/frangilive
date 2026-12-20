@@ -5,15 +5,15 @@ A fixed device library for tests, so they do not depend on the rig in scripts/ma
 
 Layout-sensitive tests rely on the device order and port counts below: change them with care.
 """
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.devices.interfaces.device_repository import DeviceRepository
 
 
-def _elektron(name: str, tracks: list[AudioPort], icon_name: str) -> AudioInstrument:
-    return AudioInstrument(
+def _elektron(name: str, tracks: list[AudioPort], icon_name: str) -> Device:
+    return Device(
         name=name,
         outputs=[AudioPort("Main LR", f"{name}:Main L", f"{name}:Main R"), *tracks],
         icon_name=icon_name,
@@ -22,17 +22,17 @@ def _elektron(name: str, tracks: list[AudioPort], icon_name: str) -> AudioInstru
 
 
 def make_test_library() -> DeviceLibrary:
-    """A new library each call: tests mutate instruments (default ports)."""
-    return DeviceLibrary(name="Test", audio_instruments=[
-        AudioInstrument(
+    """A new library each call: tests mutate devices (default ports)."""
+    return DeviceLibrary(name="Test", devices=[
+        Device(
             "Microphone", outputs=[AudioPort("Out", "system:capture_1")], icon_name="microphone.svg"),
-        AudioInstrument(
+        Device(
             "Main LR", inputs=[AudioPort("Main LR", "system:playback_1", "system:playback_2")],
             icon_name="main_lr.svg"),
-        AudioInstrument(
+        Device(
             "MF-101", inputs=[AudioPort("Main L", "system:playback_5")],
             outputs=[AudioPort("Main L", "system:capture_2")], icon_name="mf-101.svg"),
-        AudioInstrument(
+        Device(
             "MuRF", inputs=[AudioPort("Main L", "system:playback_6")],
             outputs=[AudioPort("Main LR", "system:capture_3", "system:capture_4")], icon_name="murf.svg"),
         _elektron("Digitakt", [AudioPort(f"Track {n}", f"Digitakt:Track {n}") for n in range(1, 9)],
@@ -41,11 +41,11 @@ def make_test_library() -> DeviceLibrary:
                   "syntakt.svg"),
         _elektron("Digitone", [AudioPort(f"Track {n}", f"Digitone:Track {n} L", f"Digitone:Track {n} R")
                                for n in range(1, 5)], "digitone.svg"),
-        AudioInstrument(
+        Device(
             "Time Factor", inputs=[AudioPort("Main L", "system:playback_3")],
             outputs=[AudioPort("Main LR", "system:capture_7", "system:capture_8")], icon_name="time_factor.svg",
             midi_inputs=[MidiPort("DIN", "Fireface*Port 1")]),
-        AudioInstrument(
+        Device(
             "Big Sky", inputs=[AudioPort("Main L", "system:playback_4")],
             outputs=[AudioPort("Main LR", "system:capture_5", "system:capture_6")], icon_name="big_sky.svg",
             midi_inputs=[MidiPort("DIN", "Fireface*Port 2")]),

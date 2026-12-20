@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.midi.domain.midi_clock import clamp_bpm
 from frangilive.patcher.domain.audio_connection import AudioConnection, AudioConnectionSnapshot
@@ -32,8 +32,8 @@ PATCH_KEY: StateKey = ("patch",)
 TEMPO_KEY: StateKey = ("tempo",)
 
 
-def program_change_key(instrument_name: str, channel: int) -> StateKey:
-    return "pc", instrument_name, channel
+def program_change_key(device_name: str, channel: int) -> StateKey:
+    return "pc", device_name, channel
 
 
 def apply_order(key: StateKey) -> int:
@@ -98,7 +98,7 @@ class SetTempo(CueActionBase):
 @dataclass(frozen=True)
 class SendMidiProgramChange(CueActionBase):
     """Sends a program change to a device MIDI input. Independent from the MIDI clock targets."""
-    instrument: AudioInstrument
+    device: Device
     port: MidiPort
     channel: int = 1
     program: int = 0
@@ -107,18 +107,18 @@ class SendMidiProgramChange(CueActionBase):
         _check_midi(self.channel, self.program)
 
     @classmethod
-    def for_instrument(cls, instrument: AudioInstrument, channel: int = 1, program: int = 0,
+    def for_device(cls, device: Device, channel: int = 1, program: int = 0,
                        port_name: str | None = None) -> SendMidiProgramChange:
-        if not instrument.midi_inputs:
-            raise ValueError(f"instrument '{instrument.name}' has no MIDI input")
-        port = instrument.get_midi_input(port_name) if port_name else instrument.midi_inputs[0]
-        return cls(instrument, port, channel, program)
+        if not device.midi_inputs:
+            raise ValueError(f"device '{device.name}' has no MIDI input")
+        port = device.get_midi_input(port_name) if port_name else device.midi_inputs[0]
+        return cls(device, port, channel, program)
 
     def state_key(self) -> StateKey:
-        return program_change_key(self.instrument.name, self.channel)
+        return program_change_key(self.device.name, self.channel)
 
     def to_snapshot(self) -> ProgramChangeSnapshot:
-        return ProgramChangeSnapshot(self.instrument.name, self.channel, self.program, self.port.name)
+        return ProgramChangeSnapshot(self.device.name, self.channel, self.program, self.port.name)
 
 
 # Room for: SendMidiControlChange (state key ("cc", device, channel, cc)), StartTransport, StopTransport, Wait
@@ -170,13 +170,13 @@ class TempoSnapshot:
 @dataclass(frozen=True)
 class ProgramChangeSnapshot:
     TYPE: ClassVar[str] = "program_change"
-    instrument: str
+    device: str
     channel: int
     program: int
-    port: str | None = None  # None: the instrument's first MIDI input
+    port: str | None = None  # None: the device's first MIDI input
 
     def to_dict(self) -> dict[str, Any]:
-        data = {"type": self.TYPE, "instrument": self.instrument, "channel": self.channel, "program": self.program}
+        data = {"type": self.TYPE, "instrument": self.device, "channel": self.channel, "program": self.program}
         if self.port is not None:
             data["port"] = self.port
         return data
@@ -186,10 +186,10 @@ class ProgramChangeSnapshot:
         return cls(data["instrument"], int(data.get("channel", 1)), int(data["program"]), data.get("port"))
 
     def to_action(self, library: DeviceLibrary) -> SendMidiProgramChange:
-        instrument = library.get_instrument(self.instrument)
-        if instrument is None:
-            raise ValueError(f"instrument '{self.instrument}' not found in library '{library.name}'")
-        return SendMidiProgramChange.for_instrument(instrument, self.channel, self.program, self.port)
+        device = library.get_device(self.device)
+        if device is None:
+            raise ValueError(f"device '{self.device}' not found in library '{library.name}'")
+        return SendMidiProgramChange.for_device(device, self.channel, self.program, self.port)
 
 
 CueActionSnapshot = AudioPatchSnapshot | TempoSnapshot | ProgramChangeSnapshot

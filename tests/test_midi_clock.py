@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
 from frangilive.cues.infrastructure.json_cue_repository import JsonCueRepository
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
@@ -32,16 +32,16 @@ def _pattern(name: str) -> str:
 
 def _make_library() -> DeviceLibrary:
     def elektron(name):
-        return AudioInstrument(
+        return Device(
             name=name,
             outputs=[AudioPort("Main LR", f"{name}:Main L", f"{name}:Main R")],
             midi_inputs=[MidiPort("USB", _pattern(name))],
         )
-    return DeviceLibrary(name="Test", audio_instruments=[
-        AudioInstrument("Main LR", inputs=[AudioPort("Main LR", "system:playback_1", "system:playback_2")]),
+    return DeviceLibrary(name="Test", devices=[
+        Device("Main LR", inputs=[AudioPort("Main LR", "system:playback_1", "system:playback_2")]),
         elektron("Digitakt"),
         elektron("Syntakt"),
-        AudioInstrument("Big Sky", inputs=[AudioPort("Main L", "system:playback_4")],
+        Device("Big Sky", inputs=[AudioPort("Main L", "system:playback_4")],
                         midi_inputs=[MidiPort("DIN", "Fireface*Port 2")]),
     ])
 
@@ -68,8 +68,8 @@ class _Base(unittest.TestCase):
 class TestMidiClock(_Base):
     def test_outputs_are_device_midi_inputs(self):
         library = _make_library()
-        self.assertFalse(library.get_instrument("Main LR").has_midi)
-        self.assertEqual([i.name for i in library.instruments_with_midi], ["Digitakt", "Syntakt", "Big Sky"])
+        self.assertFalse(library.get_device("Main LR").has_midi)
+        self.assertEqual([i.name for i in library.devices_with_midi], ["Digitakt", "Syntakt", "Big Sky"])
         self.assertEqual(self.clock.patterns, [_pattern("Digitakt"), _pattern("Syntakt"), "Fireface*Port 2"])
         self.assertEqual(self.clock.bpm, 120.0)
         self.assertEqual(self.clock.outputs, {})
@@ -137,12 +137,12 @@ class TestMidiClock(_Base):
         ]}})
         clock = CueList.from_snapshot(snapshot, _make_library()).midi_clock
         self.assertEqual(clock.bpm, 300.0)
-        self.assertEqual([t.instrument.name for t in clock.targets], ["Digitakt"])
+        self.assertEqual([t.device.name for t in clock.targets], ["Digitakt"])
 
     def test_snapshot_round_trip(self):
         library = _make_library()
         clock = MidiClock(bpm=101.5, targets=[MidiClockTarget(
-            library.get_instrument("Big Sky"), MidiPort("DIN", "Fireface*Port 2"), clock=True, transport=False,
+            library.get_device("Big Sky"), MidiPort("DIN", "Fireface*Port 2"), clock=True, transport=False,
             channel=2, program=7)])
         self.assertEqual(MidiClock.from_snapshot(clock.to_snapshot(), library), clock)
 
@@ -254,7 +254,7 @@ class TestMidiClockUI(_Base):
         widget._handle_press(source)
         widget._handle_move(target)
         widget._handle_release(target)
-        self.assertEqual([t.instrument.name for t in self.app.midi_clock.targets], ["Big Sky"])
+        self.assertEqual([t.device.name for t in self.app.midi_clock.targets], ["Big Sky"])
         self.assertEqual(self.clock.outputs, {"Fireface*Port 2": (True, True)})
         self.assertTrue(self.panel.delete_button.isEnabled())
         self.assertIn("Big Sky", self.panel.target_label.text())

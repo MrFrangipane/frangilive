@@ -30,8 +30,8 @@ Each top-level package under `frangilive/` is a bounded context with its own mod
 
 | Context | Responsibility | Key types |
 |---|---|---|
-| `devices` | The rig: instruments, their audio ports (JACK port names, mono or stereo) and MIDI inputs (JACK port name patterns). Read-only at runtime. | `DeviceLibrary`, `AudioInstrument`, `AudioPort`, `MidiPort` |
-| `patcher` | The audio patch: connections between instrument ports, with a level in dB. The connection graph is kept acyclic. | `Patcher`, `AudioConnection`, `ManageConnectionsUseCase` |
+| `devices` | The rig: devices, their audio ports (JACK port names, mono or stereo) and MIDI inputs (JACK port name patterns). Read-only at runtime. | `DeviceLibrary`, `Device`, `AudioPort`, `MidiPort` |
+| `patcher` | The audio patch: connections between device ports, with a level in dB. The connection graph is kept acyclic. | `Patcher`, `AudioConnection`, `ManageConnectionsUseCase` |
 | `audio` | The audio engine (JACK server, Overwitch) and the router that turns connections into matrix routes. No domain of its own: interfaces and gateways only. `JackAudioSystem` composes `JackServer` (aplay detection, `jack_control`), `OverwitchService` (systemd user unit) and `JackMatrixRouter`. | `AudioRouterGateway`, `AudioEngineGateway`, `JackAudioSystem` |
 | `midi` | The project-wide MIDI master clock: tempo, which devices receive clock/transport, their channel, program changes. | `MidiClock`, `MidiClockTarget`, `ManageMidiClockUseCase` |
 | `cues` | The cue list: ordered cues of typed actions (patch, tempo, program change), live/standby positions, recall, capture, persistence. Orchestrates `patcher` and `midi`. | `CueList`, `Cue`, `CueAction`, `ManageCuesUseCase` |
@@ -96,7 +96,7 @@ Both use the same protocol:
 
 ### `jack-matrix`: audio routing
 
-`JackMatrixRouter.configure_ports` numbers every distinct JACK port in the device library: sources (instrument outputs) become matrix inputs `in_N`, targets (instrument inputs) become outputs `out_N`, at most 128 of each. Once started, a `PortWiringWorker` connects each physical port to its matrix port every second, so devices that appear later (USB, Overwitch) get wired; it logs each connection once when it goes missing and once when it is restored.
+`JackMatrixRouter.configure_ports` numbers every distinct JACK port in the device library: sources (device outputs) become matrix inputs `in_N`, targets (device inputs) become outputs `out_N`, at most 128 of each. Once started, a `PortWiringWorker` connects each physical port to its matrix port every second, so devices that appear later (USB, Overwitch) get wired; it logs each connection once when it goes missing and once when it is restored.
 
 A patch change is sent as one atomic `MATRIX in,out[,gain] ...` command listing every route; the gain is linear, converted from the connection's `level_db`. `SET in out 0|1` toggles a single route. The matrix fades changed routes (5 ms by default) at a block boundary, so a cue change is click-free and all routes switch together. Stereo/mono expansion (L→L/R→R, L+R→mono, mono→both) happens in `ManageConnectionsUseCase` before the gateway sees the routes.
 
@@ -123,7 +123,7 @@ A `Cue` is an ordered list of typed actions (`frangilive/cues/domain/cue_action.
 |---|---|
 | `ApplyAudioPatch(connections)` | `("patch",)` |
 | `SetTempo(bpm)` | `("tempo",)` |
-| `SendMidiProgramChange(instrument, port, channel, program)` | `("pc", instrument_name, channel)` |
+| `SendMidiProgramChange(device, port, channel, program)` | `("pc", device_name, channel)` |
 
 State actions have a `state_key()`; event actions (planned: transport start/stop, waits) return `None`. Within a cue, the last action for a key wins; the editor warns about duplicates.
 
@@ -142,7 +142,7 @@ Two tempos coexist: the **project tempo** (`MidiClock.bpm`, persisted, set by ha
 
 ### Snapshots and persistence
 
-Domain objects reference library objects (`AudioInstrument`, `AudioPort`). For persistence each has an immutable **snapshot** that refers to devices and ports by name:
+Domain objects reference library objects (`Device`, `AudioPort`). For persistence each has an immutable **snapshot** that refers to devices and ports by name:
 
 ```
 CueList ──to_snapshot()──▶ CueListSnapshot ──to_dict()──▶ cues.json
@@ -151,6 +151,7 @@ CueList ──to_snapshot()──▶ CueListSnapshot ──to_dict()──▶ cu
 
 - `CueListSnapshot` holds the cues, `live_index`, `standby_index` and the `MidiClockSnapshot` (project tempo, clock targets).
 - `CueSnapshot` holds id, name, colour and action snapshots, each serialised with a `"type"` discriminator (`audio_patch`, `tempo`, `program_change`), registered in `_SNAPSHOT_TYPES`.
+- The JSON keys still say `instrument`, `source_instrument` and `target_instrument` (the names from before `AudioInstrument` became `Device`), so existing cue files load unchanged.
 - Loading resolves names against the current `DeviceLibrary`. Unknown action types, malformed actions and actions on devices or ports no longer in the library are skipped with a warning, so a rig change never prevents the cue file from loading.
 - Legacy formats are still read: cues with only `connections` (an audio patch), and a single `current_index` instead of live/standby.
 

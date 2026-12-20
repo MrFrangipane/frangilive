@@ -54,8 +54,8 @@ class JackMatrixRouter(AudioRouterGateway):
         if self._matrix is not None:
             raise RuntimeError("Cannot reconfigure a running matrix")
         sources, targets = {}, {}
-        for instrument in device_library.audio_instruments:
-            for ports, mapping in ((instrument.outputs, sources), (instrument.inputs, targets)):
+        for device in device_library.devices:
+            for ports, mapping in ((device.outputs, sources), (device.inputs, targets)):
                 for port in ports:
                     for name in (port.left, port.right):
                         if name and name not in mapping:

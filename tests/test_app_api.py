@@ -10,8 +10,8 @@ class TestFacade(unittest.TestCase):
     def setUp(self):
         self.repo = InMemoryCueRepository()
         self.app = make_app(cue_repo=self.repo)
-        digitakt = self.app.device_library.get_instrument("Digitakt")
-        main_lr = self.app.device_library.get_instrument("Main LR")
+        digitakt = self.app.device_library.get_device("Digitakt")
+        main_lr = self.app.device_library.get_device("Main LR")
         self.app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
 
     def test_use_cases_and_mutable_domain_are_private(self):
@@ -36,7 +36,7 @@ class TestFacade(unittest.TestCase):
 
     def test_set_connection_ports(self):
         connection = self.app.connections[0]
-        output = next(p for p in connection.source_instrument.outputs if p != connection.source_port)
+        output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertTrue(self.app.set_connection_ports(connection, output.name, connection.target_port.name))
         self.assertEqual(self.app.connections[0].source_port, output)
         self.assertFalse(self.app.set_connection_ports(connection, output.name, connection.target_port.name))  # Gone

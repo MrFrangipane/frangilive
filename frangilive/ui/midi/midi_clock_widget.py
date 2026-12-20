@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QWidget
 from pyside6helpers import icons as library_icons
 
 from frangilive.app import FrangiliveApp
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.events import Event
 from frangilive.ui.patcher.config import PatcherWidgetConfig
@@ -14,15 +14,15 @@ from frangilive.ui.patcher.geometry import node_shape
 from frangilive.ui.patcher.patcher_widget import PatcherWidget
 
 # The clock is drawn as a node in the middle of the device circle
-CLOCK_NODE = AudioInstrument(name="Clock")
+CLOCK_NODE = Device(name="Clock")
 CLOCK_PORT = MidiPort("Clock", "")
 
 @dataclass(frozen=True)
 class ClockWire:
     """A clock target, shaped like a patcher connection so the patcher can draw and hit-test it."""
-    source_instrument: AudioInstrument
+    source_device: Device
     source_port: MidiPort
-    target_instrument: AudioInstrument
+    target_device: Device
     target_port: MidiPort
 
 
@@ -32,7 +32,7 @@ class _ClockWires:
 
     @property
     def connections(self) -> list[ClockWire]:
-        return [ClockWire(CLOCK_NODE, CLOCK_PORT, t.instrument, t.port) for t in self._app.midi_clock.targets]
+        return [ClockWire(CLOCK_NODE, CLOCK_PORT, t.device, t.port) for t in self._app.midi_clock.targets]
 
     @staticmethod
     def would_create_cycle_between(source_name: str, target_name: str) -> bool:
@@ -62,21 +62,21 @@ class MidiClockWidget(PatcherWidget):
     def _patcher_view(self, app: FrangiliveApp):
         return _ClockWires(app)
 
-    def _outputs(self, device: AudioInstrument) -> list:
+    def _outputs(self, device: Device) -> list:
         return [CLOCK_PORT] if device is CLOCK_NODE else []
 
-    def _inputs(self, device: AudioInstrument) -> list:
+    def _inputs(self, device: Device) -> list:
         return [] if device is CLOCK_NODE else device.midi_inputs
 
-    def _default_output(self, device: AudioInstrument):
+    def _default_output(self, device: Device):
         outputs = self._outputs(device)
         return outputs[0] if outputs else None
 
-    def _default_input(self, device: AudioInstrument):
+    def _default_input(self, device: Device):
         inputs = self._inputs(device)
         return inputs[0] if inputs else None
 
-    def _is_device_enabled(self, device: AudioInstrument) -> bool:
+    def _is_device_enabled(self, device: Device) -> bool:
         return device is CLOCK_NODE or device.has_midi
 
     def _calculate_node_rects(self) -> dict[str, QRectF]:
@@ -87,24 +87,24 @@ class MidiClockWidget(PatcherWidget):
         self._node_rects = rects
         return rects
 
-    def _get_device_at_pos(self, pos: QPointF) -> AudioInstrument | None:
+    def _get_device_at_pos(self, pos: QPointF) -> Device | None:
         rect = self._node_rects.get(CLOCK_NODE.name)
         padding = self._config.node_touch_padding
         if rect is not None and node_shape(rect.adjusted(-padding, -padding, padding, padding)).contains(pos):
             return CLOCK_NODE
         return super()._get_device_at_pos(pos)
 
-    def _is_target_valid_for_connection(self, source: AudioInstrument, target: AudioInstrument) -> bool:
+    def _is_target_valid_for_connection(self, source: Device, target: Device) -> bool:
         return (source is CLOCK_NODE and target is not CLOCK_NODE and bool(target.midi_inputs)
                 and self._app.midi_clock.get_target(target.name) is None)
 
-    def _connect_devices(self, source: AudioInstrument, source_port: str, target: AudioInstrument, target_port: str):
+    def _connect_devices(self, source: Device, source_port: str, target: Device, target_port: str):
         if self._app.connect_midi_clock(target.name, target_port):
             self._selected_key = (CLOCK_NODE.name, CLOCK_PORT.name, target.name, target_port)
         self.refresh()  # Selects the new wire, or ends a failed drag
 
     def disconnect_connection(self, connection: ClockWire):
-        if not self._app.disconnect_midi_clock(connection.target_instrument.name):
+        if not self._app.disconnect_midi_clock(connection.target_device.name):
             self.refresh()
 
     def _draw_device_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):

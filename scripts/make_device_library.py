@@ -2,7 +2,7 @@ import json
 from dataclasses import asdict
 from importlib.resources import as_file, files
 
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
@@ -10,22 +10,22 @@ from frangilive.devices.domain.midi_port import MidiPort
 if __name__ == "__main__":
     device_library = DeviceLibrary(
         name="Frangilive",
-        audio_instruments=[
-            AudioInstrument(
+        devices=[
+            Device(
                 name="Mic",
                 outputs=[
                     AudioPort("Out", "system:capture_1"),
                 ],
                 icon_name="microphone.svg"
             ),
-            AudioInstrument(
+            Device(
                 name="Main LR",
                 inputs=[
                     AudioPort("Main LR", "system:playback_1", "system:playback_2"),
                 ],
                 icon_name="main_lr.svg"
             ),
-            AudioInstrument(
+            Device(
                 name="MF-101",
                 inputs=[
                     AudioPort("Main L", "system:playback_5"),
@@ -35,7 +35,7 @@ if __name__ == "__main__":
                 ],
                 icon_name="mf-101.svg"
             ),
-            AudioInstrument(
+            Device(
                 name="MuRF",
                 inputs=[
                     AudioPort("Main L", "system:playback_6"),
@@ -45,7 +45,7 @@ if __name__ == "__main__":
                 ],
                 icon_name="murf.svg"
             ),
-            AudioInstrument(
+            Device(
                 name="Digitakt",
                 outputs=[
                     AudioPort("Main LR", "Digitakt:Main L", "Digitakt:Main R"),
@@ -61,7 +61,7 @@ if __name__ == "__main__":
                 icon_name="digitakt.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Digitakt MIDI")],
             ),
-            AudioInstrument(
+            Device(
                 name="Syntakt",
                 outputs=[
                     AudioPort("Main LR", "Syntakt:Main L", "Syntakt:Main R"),
@@ -81,7 +81,7 @@ if __name__ == "__main__":
                 icon_name="syntakt.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Syntakt MIDI")],
             ),
-            AudioInstrument(
+            Device(
                 name="Digitone",
                 outputs=[
                     AudioPort("Main LR", "Digitone:Main L", "Digitone:Main R"),
@@ -93,7 +93,7 @@ if __name__ == "__main__":
                 icon_name="digitone.svg",
                 midi_inputs=[MidiPort("USB", "Elektron Digitone MIDI")],
             ),
-            AudioInstrument(
+            Device(
                 name="Time Factor",
                 inputs=[
                     AudioPort("Main L", "system:playback_3")
@@ -105,7 +105,7 @@ if __name__ == "__main__":
                 # Fireface MIDI DIN output 1 is wired to the Time Factor MIDI DIN input
                 midi_inputs=[MidiPort("DIN", "Fireface*Port 1")],
             ),
-            AudioInstrument(
+            Device(
                 name="Big Sky",
                 inputs=[
                     AudioPort("Main L", "system:playback_4")

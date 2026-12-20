@@ -66,19 +66,19 @@ class PatcherPainterMixin:
         if not connections:
             return ""
 
-        src_inst = connections[0].source_instrument
-        tgt_inst = connections[0].target_instrument
+        source_device = connections[0].source_device
+        target_device = connections[0].target_device
 
         # If there's only one connection, and it's a default->default connection, skip the label
         if len(connections) == 1:
             c = connections[0]
-            is_src_default = c.source_port == self._default_output(c.source_instrument)
-            is_tgt_default = c.target_port == self._default_input(c.target_instrument)
+            is_src_default = c.source_port == self._default_output(c.source_device)
+            is_tgt_default = c.target_port == self._default_input(c.target_device)
             if is_src_default and is_tgt_default:
                 return ""
 
-        src_has_multiple = len(self._outputs(src_inst)) > 1
-        tgt_has_multiple = len(self._inputs(tgt_inst)) > 1
+        src_has_multiple = len(self._outputs(source_device)) > 1
+        tgt_has_multiple = len(self._inputs(target_device)) > 1
 
         if not src_has_multiple and not tgt_has_multiple:
             return "" if len(connections) == 1 else f"{len(connections)} Cables"
@@ -186,8 +186,8 @@ class PatcherPainterMixin:
         """Draws directed arrows for all active connections in patcher."""
         pair_connections: dict[tuple[str, str], list[AudioConnection]] = {}
         for conn in self._patcher.connections:
-            src_name = conn.source_instrument.name
-            tgt_name = conn.target_instrument.name
+            src_name = conn.source_device.name
+            tgt_name = conn.target_device.name
             if src_name not in node_rects or tgt_name not in node_rects:
                 continue
             # Use undirected pair to group connections that would otherwise overlap
@@ -394,23 +394,23 @@ class PatcherPainterMixin:
         painter.drawText(badge_rect, Qt.AlignCenter, label)
 
     def _draw_device_nodes(self, painter: QPainter, node_rects: dict[str, QRectF]):
-        """Draws each audio instrument node with title, icon, and status highlights."""
-        for instrument in self._device_library.audio_instruments:
-            rect = node_rects.get(instrument.name)
+        """Draws each device node with title, icon, and status highlights."""
+        for device in self._device_library.devices:
+            rect = node_rects.get(device.name)
             if rect:
-                self._draw_device_node(painter, instrument, rect)
+                self._draw_device_node(painter, device, rect)
 
-    def _draw_device_node(self, painter: QPainter, instrument, rect: QRectF):
-        """Draws one instrument node with title, icon, and status highlights."""
-        is_pressed = self._press_device == instrument and not self._is_dragging
-        is_drag_source = self._is_dragging and self._drag_source_device == instrument
-        is_hover_target = self._is_dragging and self._hover_target_device == instrument
+    def _draw_device_node(self, painter: QPainter, device, rect: QRectF):
+        """Draws one device node with title, icon, and status highlights."""
+        is_pressed = self._press_device == device and not self._is_dragging
+        is_drag_source = self._is_dragging and self._drag_source_device == device
+        is_hover_target = self._is_dragging and self._hover_target_device == device
         is_invalid_hover_target = (
             self._is_dragging
-            and getattr(self, "_hover_invalid_target_device", None) == instrument
+            and getattr(self, "_hover_invalid_target_device", None) == device
         )
         has_connections = any(
-            c.source_instrument == instrument or c.target_instrument == instrument
+            c.source_device == device or c.target_device == device
             for c in self._patcher.connections
         )
 
@@ -438,7 +438,7 @@ class PatcherPainterMixin:
             border_color = QColor(self._config.node_connected_border_color)
             border_width = self._config.node_connected_border_width
 
-        painter.setOpacity(1.0 if self._is_device_enabled(instrument) else self._config.node_disabled_opacity)
+        painter.setOpacity(1.0 if self._is_device_enabled(device) else self._config.node_disabled_opacity)
         painter.setPen(QPen(border_color, border_width))
         painter.setBrush(QBrush(bg_color))
         painter.drawPath(node_shape(rect))
@@ -455,14 +455,14 @@ class PatcherPainterMixin:
         font.setPointSize(self._config.node_name_font_size)
         painter.setFont(font)
 
-        icon = self._icons.get(instrument.name)
+        icon = self._icons.get(device.name)
         name_rect = QRectF(
             rect.x() + self._config.node_name_rect_x_padding,
             rect.y() + self._config.node_name_rect_y_padding,
             rect.width() - (2 * self._config.node_name_rect_x_padding),
             self._config.node_name_rect_height,
         )
-        painter.drawText(name_rect, Qt.AlignCenter, instrument.name)
+        painter.drawText(name_rect, Qt.AlignCenter, device.name)
 
         if icon:
             icon_size = self._config.node_icon_size * self._config.node_icon_scale

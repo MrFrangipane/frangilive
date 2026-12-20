@@ -17,8 +17,8 @@ class TestAppEvents(unittest.TestCase):
         for name, event in ((PATCH, self.app.patch_changed), (CLOCK, self.app.clock_changed),
                             (CUES, self.app.cues_changed), (LIVE, self.app.live_changed)):
             event.subscribe(lambda n=name: self.events.append(n))
-        digitakt = self.app.device_library.get_instrument("Digitakt")
-        main_lr = self.app.device_library.get_instrument("Main LR")
+        digitakt = self.app.device_library.get_device("Digitakt")
+        main_lr = self.app.device_library.get_device("Main LR")
         self.key = ("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
 
     def emitted(self, command) -> list[str]:
@@ -33,7 +33,7 @@ class TestAppEvents(unittest.TestCase):
         self.assertEqual(self.emitted(lambda: app.set_connection_level(*self.key, -6.0)), [PATCH])
         self.assertEqual(self.emitted(lambda: app.set_connection_level("Nope", "x", "Main LR", "y", 0.0)), [])
         connection = app.connections[0]
-        output = next(p for p in connection.source_instrument.outputs if p != connection.source_port)
+        output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertEqual(self.emitted(
             lambda: app.set_connection_ports(connection, output.name, connection.target_port.name)), [PATCH])
         self.assertEqual(self.emitted(lambda: app.disconnect(*self.key)), [])  # Moved: the old ports are free

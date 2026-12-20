@@ -11,13 +11,13 @@ from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
 
 class PortSelectorDialog(QDialog):
     """
-    Touch-friendly dialog for selecting an input or output port of an audio instrument.
+    Touch-friendly dialog for selecting an input or output port of an audio device.
     Lays out buttons in at most max_rows rows across dynamic columns for optimal touch ergonomics.
     """
 
     def __init__(
         self,
-        instrument_name: str,
+        device_name: str,
         port_names: list[str],
         current_default: str | None = None,
         is_output: bool = True,
@@ -46,7 +46,7 @@ class PortSelectorDialog(QDialog):
 
         # Header
         title_type = "Output" if is_output else "Input"
-        title_label = QLabel(f"{instrument_name} — Select {title_type} Port", self)
+        title_label = QLabel(f"{device_name} — Select {title_type} Port", self)
         set_style_property(title_label, "role", "title")
         title_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(title_label)

@@ -11,8 +11,8 @@ class ManageConnectionsUseCase:
         self.patcher = patcher
 
     def connect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        source = self.patcher.device_library.get_instrument(source_name)
-        target = self.patcher.device_library.get_instrument(target_name)
+        source = self.patcher.device_library.get_device(source_name)
+        target = self.patcher.device_library.get_device(target_name)
 
         if not source or not target:
             return False
@@ -31,8 +31,8 @@ class ManageConnectionsUseCase:
         return True
 
     def disconnect(self, source_name: str, source_port_name: str, target_name: str, target_port_name: str) -> bool:
-        source = self.patcher.device_library.get_instrument(source_name)
-        target = self.patcher.device_library.get_instrument(target_name)
+        source = self.patcher.device_library.get_device(source_name)
+        target = self.patcher.device_library.get_device(target_name)
 
         if not source or not target:
             return False
@@ -50,14 +50,14 @@ class ManageConnectionsUseCase:
 
     @staticmethod
     def _same_ports(a: AudioConnection, b: AudioConnection) -> bool:
-        return (a.source_instrument == b.source_instrument and a.source_port == b.source_port
-                and a.target_instrument == b.target_instrument and a.target_port == b.target_port)
+        return (a.source_device == b.source_device and a.source_port == b.source_port
+                and a.target_device == b.target_device and a.target_port == b.target_port)
 
     def set_level(self, source_name: str, source_port_name: str, target_name: str,
                   target_port_name: str, level_db: float) -> bool:
         for connection in self.patcher.connections:
-            if (connection.source_instrument.name == source_name and connection.source_port.name == source_port_name
-                    and connection.target_instrument.name == target_name and connection.target_port.name == target_port_name):
+            if (connection.source_device.name == source_name and connection.source_port.name == source_port_name
+                    and connection.target_device.name == target_name and connection.target_port.name == target_port_name):
                 updated = replace(connection, level_db=level_db)
                 self.apply_connections([updated if c is connection else c for c in self.patcher.connections])
                 return True
@@ -67,8 +67,8 @@ class ManageConnectionsUseCase:
         if not any(c is connection for c in self.patcher.connections):
             return False
         try:
-            updated = replace(connection, source_port=connection.source_instrument.get_output(source_port_name),
-                              target_port=connection.target_instrument.get_input(target_port_name))
+            updated = replace(connection, source_port=connection.source_device.get_output(source_port_name),
+                              target_port=connection.target_device.get_input(target_port_name))
         except ValueError:
             return False
         if self._same_ports(connection, updated):

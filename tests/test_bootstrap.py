@@ -53,8 +53,8 @@ class _LoggedClock(MockMidiClock):
 
 def _live_cue_list() -> CueList:
     library = make_test_library()
-    digitakt = library.get_instrument("Digitakt")
-    main_lr = library.get_instrument("Main LR")
+    digitakt = library.get_device("Digitakt")
+    main_lr = library.get_device("Main LR")
     connection = AudioConnection(digitakt, digitakt.get_default_output(), main_lr, main_lr.get_default_input())
     return CueList(cues=[Cue("Song", actions=[
         SendMidiProgramChange(digitakt, digitakt.midi_inputs[0], 1, 5),
