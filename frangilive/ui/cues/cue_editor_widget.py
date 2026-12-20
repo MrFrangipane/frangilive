@@ -197,7 +197,6 @@ class CueEditorWidget(QWidget):
         set_style_property(self._warning_label, "role", "warning")
         warning_layout.addWidget(self._warning_label, 1)
         self._warning.hide()
-        layout.addWidget(self._warning)
 
         self._action_list = QListWidget()
         self._action_list.setObjectName("cueActions")  # See frangilive.qss
@@ -214,6 +213,7 @@ class CueEditorWidget(QWidget):
         self._empty_label = QLabel("Select a cue in the list to edit its actions.")
         self._empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self._empty_label, 1)
+        layout.addWidget(self._warning)  # Below the actions, above "Add action"
 
         self._add_button = QPushButton("Add action")
         icons.set_button_icon(self._add_button, "plus")
