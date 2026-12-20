@@ -20,6 +20,8 @@ from frangilive.project.infrastructure.json_project_repository import FORMAT, VE
 from tests.app_fixtures import add_cue, make_app
 from tests.device_fixtures import FixtureDeviceRepository
 
+REPOSITORY = "frangilive.project.infrastructure.json_project_repository"
+
 
 class _Fixture(unittest.TestCase):
     def setUp(self):
@@ -127,9 +129,8 @@ class TestJsonProjectRepository(_Fixture):
     def test_unreadable_file_that_cannot_be_moved_is_never_saved_over(self):
         self.write("{ invalid json")
         repo = JsonProjectRepository(self.path)
-        with patch("frangilive.project.infrastructure.json_project_repository.os.replace", side_effect=OSError):
-            with self.assertLogs("frangilive.project.infrastructure.json_project_repository", "ERROR"):
-                self.assertIsNone(repo.load(self.library))
+        with patch(f"{REPOSITORY}.os.replace", side_effect=OSError), self.assertLogs(REPOSITORY, "ERROR"):
+            self.assertIsNone(repo.load(self.library))
         repo.save(Project())
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{ invalid json")
 
@@ -147,9 +148,8 @@ class TestJsonProjectRepository(_Fixture):
     def test_failed_write_keeps_the_previous_file(self):
         repo = JsonProjectRepository(self.path)
         repo.save(Project(cue_list=CueList(cues=[Cue(name="Kept")])))
-        with patch("frangilive.project.infrastructure.json_project_repository.os.replace", side_effect=OSError):
-            with self.assertLogs("frangilive.project.infrastructure.json_project_repository", "ERROR"):
-                repo.save(Project())  # Logged, not raised
+        with patch(f"{REPOSITORY}.os.replace", side_effect=OSError), self.assertLogs(REPOSITORY, "ERROR"):
+            repo.save(Project())  # Logged, not raised
         self.assertEqual(repo.load(self.library).cue_list[0].name, "Kept")
 
 

@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 from frangilive.audio.infrastructure.jack_audio_system import JackAudioSystem
 from frangilive.audio.infrastructure.jack_matrix_router import JackMatrixRouter
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.jack.native_line_process import NativeLineProcess
 from frangilive.live.domain.live_state import LiveState

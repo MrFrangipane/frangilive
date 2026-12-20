@@ -315,14 +315,14 @@ class GraphCanvas(GraphPainterMixin, QWidget):
         self.refresh()
 
     def _handle_move(self, pos: QPointF):
-        if self._press_node and not self._is_dragging:
-            if math.hypot(pos.x() - self._press_pos.x(), pos.y() - self._press_pos.y()) > self._config.drag_threshold:
-                self._long_press_timer.stop()
-                if self._model.outputs(self._press_node):
-                    self._is_dragging = True
-                    self._drag_source = self._press_node
-                    self._drag_source_port = self._model.default_output(self._press_node)
-                    self._current_drag_pos = pos
+        moved = math.hypot(pos.x() - self._press_pos.x(), pos.y() - self._press_pos.y())
+        if self._press_node and not self._is_dragging and moved > self._config.drag_threshold:
+            self._long_press_timer.stop()
+            if self._model.outputs(self._press_node):
+                self._is_dragging = True
+                self._drag_source = self._press_node
+                self._drag_source_port = self._model.default_output(self._press_node)
+                self._current_drag_pos = pos
 
         if self._is_dragging:
             self._current_drag_pos = pos

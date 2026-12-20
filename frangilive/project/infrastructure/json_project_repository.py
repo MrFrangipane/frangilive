@@ -38,7 +38,7 @@ class JsonProjectRepository(ProjectRepository):
                 raise ValueError(f"not a {FORMAT} file")
             version = data.get("version")
             if not isinstance(version, int):
-                raise ValueError("no format version")
+                raise TypeError("no format version")
             if version > VERSION:
                 self.read_only = True
                 _logger.error("%s is from a newer version of Frangilive (format %d, this one reads %d): "

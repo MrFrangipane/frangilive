@@ -16,8 +16,8 @@ from frangilive.cues.domain.cue_action import (
     program_change_key,
 )
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
-from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
 from frangilive.live.domain.live_state import LiveState

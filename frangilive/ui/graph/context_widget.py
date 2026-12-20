@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 from frangilive.ui.graph.canvas import GraphCanvas
+from frangilive.ui.metrics import GUTTER, WIRE_INSPECTOR_WIDTH
 
 
 class WirePanel(QWidget):
