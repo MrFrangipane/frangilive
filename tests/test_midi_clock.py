@@ -308,21 +308,22 @@ class TestMidiClockUI(_Base):
         bar.show()
         changes = []
         bar.changed.connect(lambda: changes.append(True))
-        self.assertFalse(bar.dial_popup.isVisible())
+        self.assertIsNone(bar.bpm_stepper.dial_popup)
         QTest.mouseClick(bar.bpm_stepper._label, Qt.MouseButton.LeftButton)
-        self.assertTrue(bar.dial_popup.isVisible())
-        self.assertEqual(bar.dial_popup.dial.value(), 120)
+        dial_popup = bar.bpm_stepper.dial_popup
+        self.assertTrue(dial_popup.isVisible())
+        self.assertEqual(dial_popup.dial.value(), 120)
 
-        bar.dial_popup.dial.setValue(140)
+        dial_popup.dial.setValue(140)
         self.assertEqual(self.clock.bpm, 140.0)
         self.assertEqual(self.app.midi_clock.bpm, 140.0)
         self.assertEqual(bar.bpm_stepper.value(), 140)
-        self.assertEqual(bar.dial_popup.value_label.text(), "140 BPM")
+        self.assertEqual(dial_popup.value_label.text(), "140 BPM")
         self.assertEqual(len(changes), 1)
 
         bar.bpm_stepper.plus_button.click()
-        self.assertEqual(bar.dial_popup.dial.value(), 141)
-        bar.dial_popup.close()
+        self.assertEqual(dial_popup.dial.value(), 141)
+        dial_popup.close()
         bar.close()
 
     def test_wire_panel_is_a_left_column(self):

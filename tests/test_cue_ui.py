@@ -2,7 +2,7 @@ import os
 import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDial
+from PySide6.QtWidgets import QApplication
 
 from frangilive.app import FrangiliveApp
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
@@ -405,14 +405,38 @@ class TestCueEditorUI(_Base):
         tempo_row = self.editor.row(1)
         QTest.mouseClick(tempo_row.steppers["bpm"]._label, Qt.MouseButton.LeftButton)
 
-        dial = self.editor.findChild(QDial)
-        self.assertIsNotNone(dial)
-        self.assertTrue(self.editor._tempo_dial_popup.isVisible())
-        self.assertEqual(dial.value(), 100)
-        dial.setValue(107)
+        popup = tempo_row.steppers["bpm"].dial_popup
+        self.assertTrue(popup.isVisible())
+        self.assertEqual(popup.dial.value(), 100)
+        popup.dial.setValue(107)
         self.assertEqual(self.editor.cue.actions[1], SetTempo(107))
         self.assertEqual(self.clock.bpm, 120.0)
         self.assertEqual(len(self.changes), 1)
+        popup.close()
+        self.editor.close()
+
+    def test_program_value_opens_dial_but_channel_does_not(self):
+        self.editor.add_program_change("Digitakt")
+        self.editor.show()
+        row = self.editor.row(2)
+        QTest.mouseClick(row.steppers["channel"]._label, Qt.MouseButton.LeftButton)
+        self.assertIsNone(row.steppers["channel"].dial_popup)  # 16 values: -/+ is quicker
+        QTest.mouseClick(row.steppers["program"]._label, Qt.MouseButton.LeftButton)
+        popup = row.steppers["program"].dial_popup
+        self.assertTrue(popup.isVisible())
+        self.assertEqual((popup.dial.minimum(), popup.dial.maximum()), (0, 127))
+        popup.dial.setValue(42)
+        self.assertEqual(self.editor.cue.actions[2].program, 42)
+        self.assertEqual(popup.value_label.text(), "PC 42")
+        popup.close()
+        self.editor.close()
+
+    def test_read_only_tempo_does_not_open_dial(self):
+        self.editor.set_editable(False)
+        self.editor.show()
+        stepper = self.editor.row(1).steppers["bpm"]
+        QTest.mouseClick(stepper._label, Qt.MouseButton.LeftButton)
+        self.assertIsNone(stepper.dial_popup)
         self.editor.close()
 
     def test_program_change_uses_clock_channel(self):

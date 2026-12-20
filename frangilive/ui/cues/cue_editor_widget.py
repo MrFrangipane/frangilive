@@ -34,7 +34,6 @@ from frangilive.ui.cues.colors import NO_COLOR_LABEL, swatch_icon, swatch_pixmap
 from frangilive.ui.cues.labels import PATCH_ICON, PROGRAM_ICON, TEMPO_ICON, action_icon, action_summary, key_text
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
-from frangilive.ui.widgets.tempo_dial_popup import TempoDialPopup
 
 _ACTION_ICON_SIZE = 24
 _WARNING_ICON_SIZE = 20
@@ -50,7 +49,6 @@ class _ActionRow(QWidget):
     edited = Signal(object)  # The new action
     removeRequested = Signal()
     editorRequested = Signal(str)
-    tempoValueClicked = Signal()
 
     def __init__(self, action: CueAction, parent: QWidget | None = None):
         super().__init__(parent)
@@ -96,14 +94,8 @@ class _ActionRow(QWidget):
         stepper.setFixedWidth(170)
         stepper.setValue(value)
         stepper.valueChanged.connect(lambda v, n=name: self._on_stepper(n, v))
-        if name == "bpm":
-            stepper.valueClicked.connect(self.tempoValueClicked.emit)
         layout.addWidget(stepper)
         self.steppers[name] = stepper
-
-    def set_stepper_value(self, name: str, value: int) -> None:
-        self.steppers[name].setValue(value)
-        self._on_stepper(name, value)
 
     def _on_stepper(self, name: str, value: int):
         self.action = replace(self.action, **{name: value})
@@ -168,9 +160,6 @@ class CueEditorWidget(QWidget):
         self._app = app
         self._cue: Cue | None = None
         self._editable = True
-        self._tempo_dial_row: _ActionRow | None = None
-        self._tempo_dial_popup = TempoDialPopup(self)
-        self._tempo_dial_popup.valueChanged.connect(self._set_tempo_from_dial)
         self._init_ui()
         self.refresh()
 
@@ -270,8 +259,6 @@ class CueEditorWidget(QWidget):
         self._refresh_warning()
 
     def _rebuild_rows(self) -> None:
-        self._tempo_dial_popup.hide()
-        self._tempo_dial_row = None
         self._action_list.clear()
         if self._cue is None:
             return
@@ -284,22 +271,9 @@ class CueEditorWidget(QWidget):
             row.edited.connect(lambda new_action, r=row: self._on_row_edited(r, new_action))
             row.removeRequested.connect(lambda r=row: self.remove_action(self._row_index(r)))
             row.editorRequested.connect(self.editorRequested.emit)
-            row.tempoValueClicked.connect(lambda r=row: self._show_tempo_dial(r))
             item.setSizeHint(QSize(0, row.sizeHint().height() + 1))  # + separator line
             self._action_list.addItem(item)
             self._action_list.setItemWidget(item, row)
-
-    def _show_tempo_dial(self, row: _ActionRow) -> None:
-        if self._cue is None or not self._editable:
-            return
-        self._tempo_dial_row = row
-        self._tempo_dial_popup.set_value(row.steppers["bpm"].value())
-        self._tempo_dial_popup.show_below(row.steppers["bpm"])
-
-    def _set_tempo_from_dial(self, bpm: int) -> None:
-        row = self._tempo_dial_row
-        if row is not None and self._cue is not None and self._editable:
-            row.set_stepper_value("bpm", bpm)
 
     def _row_index(self, row: _ActionRow) -> int:
         for i in range(self._action_list.count()):

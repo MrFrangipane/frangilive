@@ -3,17 +3,16 @@ from PySide6.QtWidgets import QDial, QFrame, QLabel, QVBoxLayout, QWidget
 
 from pyside6helpers.css import set_style_property
 
-from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
-
 _DIAL_SIZE = 200
 
 
-class TempoDialPopup(QFrame):
-    """Big tempo dial below the tempo value. Tapping outside closes it."""
+class DialPopup(QFrame):
+    """Big integer dial below its anchor, with the value above it. Tapping outside closes it."""
     valueChanged = Signal(int)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, text: str, minimum: int, maximum: int, parent: QWidget | None = None):
         super().__init__(parent, Qt.WindowType.Popup)
+        self._text = text
         set_style_property(self, "role", "popup")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)  # The popup role pads
@@ -22,20 +21,20 @@ class TempoDialPopup(QFrame):
         set_style_property(self.value_label, "role", "value")
         layout.addWidget(self.value_label)
         self.dial = QDial()
-        self.dial.setRange(int(MIN_BPM), int(MAX_BPM))
+        self.dial.setRange(minimum, maximum)
         self.dial.setNotchesVisible(True)
         self.dial.setFixedSize(_DIAL_SIZE, _DIAL_SIZE)
         self.dial.valueChanged.connect(self._on_dial)
         layout.addWidget(self.dial)
 
-    def set_value(self, bpm: int) -> None:
+    def set_value(self, value: int) -> None:
         with QSignalBlocker(self.dial):
-            self.dial.setValue(bpm)
-        self.value_label.setText(f"{bpm} BPM")
+            self.dial.setValue(value)
+        self.value_label.setText(self._text.format(self.dial.value()))
 
-    def _on_dial(self, bpm: int) -> None:
-        self.value_label.setText(f"{bpm} BPM")
-        self.valueChanged.emit(bpm)
+    def _on_dial(self, value: int) -> None:
+        self.value_label.setText(self._text.format(value))
+        self.valueChanged.emit(value)
 
     def show_below(self, anchor: QWidget) -> None:
         """Centered under the anchor, kept on its screen."""

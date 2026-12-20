@@ -8,7 +8,6 @@ from frangilive.midi.domain.midi_clock import MAX_BPM, MIN_BPM
 from frangilive.ui import icons
 from frangilive.ui.widgets import Stepper
 from frangilive.ui.widgets.stepper import BUTTON_HEIGHT
-from frangilive.ui.widgets.tempo_dial_popup import TempoDialPopup
 
 
 class TransportBar(QWidget):
@@ -29,11 +28,7 @@ class TransportBar(QWidget):
         self.bpm_stepper = Stepper("{} BPM", int(MIN_BPM), int(MAX_BPM))
         self.bpm_stepper.setFixedWidth(200)
         self.bpm_stepper.valueChanged.connect(self._set_bpm)
-        self.bpm_stepper.valueClicked.connect(self.show_dial)
         layout.addWidget(self.bpm_stepper)
-
-        self.dial_popup = TempoDialPopup(self)
-        self.dial_popup.valueChanged.connect(self._set_bpm_from_dial)
 
         # Far right, away from the context buttons
         self.play_button = QPushButton()
@@ -47,15 +42,10 @@ class TransportBar(QWidget):
     def sync(self) -> None:
         clock = self._app.manage_midi_clock
         self.bpm_stepper.setValue(round(clock.bpm))
-        self.dial_popup.set_value(round(clock.bpm))
         with QSignalBlocker(self.play_button):
             self.play_button.setChecked(clock.playing)
             self.play_button.setText("Stop" if clock.playing else "Start")
             icons.set_button_icon(self.play_button, "stop" if clock.playing else "play_button")
-
-    def show_dial(self) -> None:
-        self.dial_popup.set_value(self.bpm_stepper.value())
-        self.dial_popup.show_below(self.bpm_stepper)
 
     def _toggle_transport(self) -> None:
         if self._app.manage_midi_clock.playing:
@@ -66,12 +56,6 @@ class TransportBar(QWidget):
         self.changed.emit()
 
     def _set_bpm(self, bpm: int) -> None:
-        self._app.set_midi_bpm(bpm)
-        self.dial_popup.set_value(bpm)
-        self.changed.emit()
-
-    def _set_bpm_from_dial(self, bpm: int) -> None:
-        self.bpm_stepper.setValue(bpm)
         self._app.set_midi_bpm(bpm)
         self.changed.emit()
 
