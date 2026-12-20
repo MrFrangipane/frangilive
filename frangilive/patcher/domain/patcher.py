@@ -28,7 +28,7 @@ class Patcher:
 
     def would_create_cycle(self, connection: AudioConnection) -> bool:
         """Check if adding the given connection would introduce a cycle."""
-        if connection.source_instrument.name == connection.target_instrument.name:
+        if connection.source_device.name == connection.target_device.name:
             return True
         if connection in self.connections:
             return False
@@ -42,7 +42,7 @@ class Patcher:
         """Check if adding an edge from source_name to target_name would introduce a cycle."""
         if source_name == target_name:
             return True
-        if any(c.source_instrument.name == source_name and c.target_instrument.name == target_name for c in self.connections):
+        if any(c.source_device.name == source_name and c.target_device.name == target_name for c in self.connections):
             return False
 
         return not self._check_acyclic([*self._edges(self.connections), (source_name, target_name)])
@@ -52,8 +52,8 @@ class Patcher:
             return
         if self.would_create_cycle(connection):
             raise CyclicConnectionError(
-                f"Cannot add connection from '{connection.source_instrument.name}' "
-                f"to '{connection.target_instrument.name}': would create a cycle in the connection graph."
+                f"Cannot add connection from '{connection.source_device.name}' "
+                f"to '{connection.target_device.name}': would create a cycle in the connection graph."
             )
         self.connections.append(connection)
 
@@ -64,12 +64,12 @@ class Patcher:
     def get_connections_between(self, source_name: str, target_name: str) -> list[AudioConnection]:
         return [
             c for c in self.connections
-            if c.source_instrument.name == source_name and c.target_instrument.name == target_name
+            if c.source_device.name == source_name and c.target_device.name == target_name
         ]
 
     @staticmethod
     def _edges(connections: list[AudioConnection]) -> list[tuple[str, str]]:
-        return [(c.source_instrument.name, c.target_instrument.name) for c in connections]
+        return [(c.source_device.name, c.target_device.name) for c in connections]
 
     @staticmethod
     def _check_acyclic(edges: list[tuple[str, str]]) -> bool:

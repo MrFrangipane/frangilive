@@ -55,14 +55,14 @@ class MidiWirePanel(WirePanel):
 
     def _target(self):
         wire = self._canvas.selected_connection()
-        return self._app.midi_clock.get_target(wire.target_instrument.name) if wire is not None else None
+        return self._app.midi_clock.get_target(wire.target_device.name) if wire is not None else None
 
     def sync(self) -> None:
         target = self._target()
         for control in (self.clock_button, self.transport_button, self.channel_stepper, self.program_stepper,
                         self.delete_button):
             control.setEnabled(target is not None)
-        self.target_label.setText(f"{target.instrument.name} ({target.port.name})" if target else "")
+        self.target_label.setText(f"{target.device.name} ({target.port.name})" if target else "")
         with QSignalBlocker(self.clock_button), QSignalBlocker(self.transport_button):
             self.clock_button.setChecked(bool(target and target.clock))
             self.transport_button.setChecked(bool(target and target.transport))
@@ -75,19 +75,19 @@ class MidiWirePanel(WirePanel):
 
     def _set_flags(self, clock: bool | None = None, transport: bool | None = None) -> None:
         target = self._target()
-        if target is None or not self._app.set_midi_clock_flags(target.instrument.name, clock=clock,
+        if target is None or not self._app.set_midi_clock_flags(target.device.name, clock=clock,
                                                                   transport=transport):
             self._canvas.refresh()  # Puts the buttons back
 
     def _set_channel(self, channel: int) -> None:
         target = self._target()
-        if target is None or not self._app.set_midi_channel(target.instrument.name, channel):
+        if target is None or not self._app.set_midi_channel(target.device.name, channel):
             self._canvas.refresh()
 
     def _send_program(self) -> None:
         target = self._target()
         if target is None or not self._app.send_midi_program_change(
-                target.instrument.name, self.program_stepper.value()):
+                target.device.name, self.program_stepper.value()):
             self._canvas.refresh()
 
     def _delete(self) -> None:

@@ -301,9 +301,9 @@ if __name__ == "__main__":
         "big_sky.svg": generate_big_sky_icon,
     }
 
-    for instrument in devices_data.get("audio_instruments", []):
-        name = instrument.get("name")
-        icon_name = instrument.get("icon_name")
+    for device in devices_data.get("devices", devices_data.get("audio_instruments", [])):
+        name = device.get("name")
+        icon_name = device.get("icon_name")
         if icon_name and icon_name.endswith(".svg"):
             filename = icon_name
         else:

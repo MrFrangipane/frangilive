@@ -1,7 +1,7 @@
 import unittest
 
 from frangilive.audio.infrastructure.mock_audio_system import MockAudioSystem
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.patcher.application.manage_connections import ManageConnectionsUseCase
@@ -12,29 +12,29 @@ from frangilive.patcher.domain.patcher import CyclicConnectionError, Patcher
 class TestPatcherAcyclicity(unittest.TestCase):
 
     def setUp(self):
-        self.inst_a = AudioInstrument(
+        self.inst_a = Device(
             name="SynthA",
             inputs=[AudioPort(name="In1", left="sys:in1")],
             outputs=[AudioPort(name="Out1", left="sys:out1"), AudioPort(name="Out2", left="sys:out2")]
         )
-        self.inst_b = AudioInstrument(
+        self.inst_b = Device(
             name="EffectB",
             inputs=[AudioPort(name="In1", left="sys:in2"), AudioPort(name="In2", left="sys:in3")],
             outputs=[AudioPort(name="Out1", left="sys:out3")]
         )
-        self.inst_c = AudioInstrument(
+        self.inst_c = Device(
             name="MixerC",
             inputs=[AudioPort(name="In1", left="sys:in4")],
             outputs=[AudioPort(name="Out1", left="sys:out4")]
         )
-        self.inst_d = AudioInstrument(
+        self.inst_d = Device(
             name="MasterD",
             inputs=[AudioPort(name="In1", left="sys:in5")],
             outputs=[]
         )
         self.library = DeviceLibrary(
             name="TestLib",
-            audio_instruments=[self.inst_a, self.inst_b, self.inst_c, self.inst_d]
+            devices=[self.inst_a, self.inst_b, self.inst_c, self.inst_d]
         )
         self.patcher = Patcher(device_library=self.library)
 
@@ -67,7 +67,7 @@ class TestPatcherAcyclicity(unittest.TestCase):
 
         self.assertTrue(self.patcher.is_acyclic())
 
-    def test_multiple_connections_between_same_instruments_is_acyclic(self):
+    def test_multiple_connections_between_same_devices_is_acyclic(self):
         # A(Out1) -> B(In1) and A(Out2) -> B(In2)
         conn1 = AudioConnection(self.inst_a, self.inst_a.outputs[0], self.inst_b, self.inst_b.inputs[0])
         conn2 = AudioConnection(self.inst_a, self.inst_a.outputs[1], self.inst_b, self.inst_b.inputs[1])

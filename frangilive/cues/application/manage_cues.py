@@ -56,11 +56,11 @@ class ManageCuesUseCase:
                 self.manage_connections.apply_connections(list(connections))
             case SetTempo(bpm=bpm):
                 self.manage_midi_clock.set_bpm(bpm, persist=False)
-            case SendMidiProgramChange(instrument=instrument, port=port, channel=channel, program=program):
+            case SendMidiProgramChange(device=device, port=port, channel=channel, program=program):
                 if skip_unchanged_program and self.manage_midi_clock.last_program(
-                        instrument.name, channel, port.name) == program:
+                        device.name, channel, port.name) == program:
                     return
-                self.manage_midi_clock.send_program_change_to(instrument.name, channel, program, port.name)
+                self.manage_midi_clock.send_program_change_to(device.name, channel, program, port.name)
             case _:
                 _logger.warning("Cue action not supported: %r", action)
 
@@ -112,11 +112,11 @@ class ManageCuesUseCase:
         """What is playing now, as state actions: patch, tempo, last program per device channel."""
         state: dict[StateKey, CueAction] = {}
         library = self.patcher.device_library
-        for (instrument_name, channel), (port_name, program) in self.manage_midi_clock.programs.items():
-            instrument = library.get_instrument(instrument_name)
-            if instrument is None:
+        for (device_name, channel), (port_name, program) in self.manage_midi_clock.programs.items():
+            device = library.get_device(device_name)
+            if device is None:
                 continue
-            action = SendMidiProgramChange.for_instrument(instrument, channel, program, port_name)
+            action = SendMidiProgramChange.for_device(device, channel, program, port_name)
             state[action.state_key()] = action
         state[TEMPO_KEY] = SetTempo(self.manage_midi_clock.bpm)
         state[PATCH_KEY] = ApplyAudioPatch(tuple(self.patcher.connections))

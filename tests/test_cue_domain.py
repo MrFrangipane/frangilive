@@ -17,7 +17,7 @@ from frangilive.cues.domain.cue_action import (
     program_change_key,
 )
 from frangilive.cues.domain.cue_list import CueList, CueListSnapshot
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.domain.device_library import DeviceLibrary
 from frangilive.devices.domain.midi_port import MidiPort
@@ -32,24 +32,24 @@ from tests.app_fixtures import make_app
 
 class _Fixture(unittest.TestCase):
     def setUp(self):
-        self.inst_a = AudioInstrument(
+        self.inst_a = Device(
             name="SynthA",
             inputs=[AudioPort(name="In1", left="sys:in1")],
             outputs=[AudioPort(name="Out1", left="sys:out1"), AudioPort(name="Out2", left="sys:out2")],
             midi_inputs=[MidiPort("USB", "SynthA MIDI"), MidiPort("DIN", "Interface*Port 1")],
         )
-        self.inst_b = AudioInstrument(
+        self.inst_b = Device(
             name="EffectB",
             inputs=[AudioPort(name="In1", left="sys:in2"), AudioPort(name="In2", left="sys:in3")],
             outputs=[AudioPort(name="Out1", left="sys:out3")],
             midi_inputs=[MidiPort("DIN", "Interface*Port 2")],
         )
-        self.inst_c = AudioInstrument(
+        self.inst_c = Device(
             name="MasterC",
             inputs=[AudioPort(name="In1", left="sys:in4")],
             outputs=[],
         )
-        self.library = DeviceLibrary(name="TestLib", audio_instruments=[self.inst_a, self.inst_b, self.inst_c])
+        self.library = DeviceLibrary(name="TestLib", devices=[self.inst_a, self.inst_b, self.inst_c])
         self.patcher = Patcher(device_library=self.library)
         self.mock_audio = MockAudioSystem()
         self.manage_connections = ManageConnectionsUseCase(router_gateway=self.mock_audio, patcher=self.patcher)
@@ -66,8 +66,8 @@ class _Fixture(unittest.TestCase):
         self.conn2 = AudioConnection(self.inst_b, self.inst_b.outputs[0], self.inst_c, self.inst_c.inputs[0])
         self.conn3 = AudioConnection(self.inst_a, self.inst_a.outputs[1], self.inst_b, self.inst_b.inputs[1])
 
-    def pc(self, instrument=None, channel=1, program=0, port=None):
-        return SendMidiProgramChange.for_instrument(instrument or self.inst_a, channel, program, port)
+    def pc(self, device=None, channel=1, program=0, port=None):
+        return SendMidiProgramChange.for_device(device or self.inst_a, channel, program, port)
 
     def add(self, name, *actions):
         return self.cue_list.add_cue(Cue(name=name, actions=list(actions)))
@@ -86,7 +86,7 @@ class TestCueActions(_Fixture):
         with self.assertRaises(ValueError):
             self.pc(program=128)
         with self.assertRaises(ValueError):
-            self.pc(instrument=self.inst_c)  # No MIDI input
+            self.pc(device=self.inst_c)  # No MIDI input
         self.assertEqual(self.pc().port.name, "USB")
         self.assertEqual(self.pc(port="DIN").port.name, "DIN")
 
@@ -343,7 +343,7 @@ class TestManageCues(_Fixture):
         self.assertIs(self.cue_list[0], a)
 
     def test_capture_keys(self):
-        cue = self.add("A", self.pc(instrument=self.inst_b, program=3))
+        cue = self.add("A", self.pc(device=self.inst_b, program=3))
         self.manage_midi_clock.send_program_change_to("SynthA", 2, 1)
         self.assertEqual(self.manage_cues.capture_keys(), [program_change_key("SynthA", 2), TEMPO_KEY, PATCH_KEY])
         self.assertEqual(self.manage_cues.capture_keys(cue), [
@@ -402,7 +402,7 @@ class TestSnapshots(_Fixture):
         self.assertEqual(AudioConnectionSnapshot.from_dict(legacy_data), snapshot)
         self.assertEqual(snapshot.to_connection(self.library), self.conn1)
         with self.assertRaises(FrozenInstanceError):
-            snapshot.source_instrument = "Other"
+            snapshot.source_device = "Other"
 
     def test_cue_snapshot_roundtrip(self):
         cue = Cue(name="Solo", actions=[ApplyAudioPatch((self.conn1, self.conn2)), SetTempo(128),
@@ -489,8 +489,8 @@ class TestSnapshots(_Fixture):
 
     def test_snapshot_reconstitution_error_handling(self):
         cases = [
-            (AudioConnectionSnapshot("GhostSynth", "Out1", "EffectB", "In1"), "Source instrument 'GhostSynth' not found"),
-            (AudioConnectionSnapshot("SynthA", "Out1", "GhostEffect", "In1"), "Target instrument 'GhostEffect' not found"),
+            (AudioConnectionSnapshot("GhostSynth", "Out1", "EffectB", "In1"), "Source device 'GhostSynth' not found"),
+            (AudioConnectionSnapshot("SynthA", "Out1", "GhostEffect", "In1"), "Target device 'GhostEffect' not found"),
             (AudioConnectionSnapshot("SynthA", "NonExistentPort", "EffectB", "In1"),
              "Output port 'NonExistentPort' not found"),
         ]
@@ -503,8 +503,8 @@ class TestSnapshots(_Fixture):
 class TestAppCueMethods(unittest.TestCase):
     def test_frangilive_app_cue_methods(self):
         app = make_app()
-        digitakt = app.device_library.get_instrument("Digitakt")
-        main_lr = app.device_library.get_instrument("Main LR")
+        digitakt = app.device_library.get_device("Digitakt")
+        main_lr = app.device_library.get_device("Main LR")
         app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
         cue1 = app.create_cue(name="Track 1")
         self.assertEqual(len(app.cues), 1)

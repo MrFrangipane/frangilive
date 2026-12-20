@@ -38,8 +38,8 @@ class _Base(unittest.TestCase):
         self.app = make_app(audio=self.mock_audio, midi_clock=self.clock)
 
     def connect_digitakt(self):
-        digitakt = self.app.device_library.get_instrument("Digitakt")
-        main_lr = self.app.device_library.get_instrument("Main LR")
+        digitakt = self.app.device_library.get_device("Digitakt")
+        main_lr = self.app.device_library.get_device("Main LR")
         self.app.connect("Digitakt", digitakt.get_default_output().name, "Main LR", main_lr.get_default_input().name)
 
 
@@ -386,7 +386,7 @@ class TestCueEditorUI(_Base):
         self.app.send_program_change_to("Digitakt", 1, 7)
         self.editor.add_program_change("Digitakt")
         action = self.editor.cue.actions[2]
-        self.assertEqual((action.instrument.name, action.channel, action.program), ("Digitakt", 1, 7))
+        self.assertEqual((action.device.name, action.channel, action.program), ("Digitakt", 1, 7))
         row = self.editor.row(2)
         row.steppers["program"].plus_button.click()
         row.steppers["channel"].plus_button.click()

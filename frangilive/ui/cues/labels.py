@@ -73,8 +73,8 @@ def key_label(key: StateKey) -> str:
             return "Patch"
         case ("tempo",):
             return "Tempo"
-        case ("pc", instrument, channel):
-            return f"{instrument}" + (f" ch{channel}" if channel != 1 else "")
+        case ("pc", device, channel):
+            return f"{device}" + (f" ch{channel}" if channel != 1 else "")
     return " ".join(str(part) for part in key)
 
 
@@ -113,6 +113,6 @@ def action_summary(action: CueAction) -> str:
             return f"Audio patch: {len(connections)} cable{'s' if len(connections) != 1 else ''}"
         case SetTempo(bpm=bpm):
             return f"Tempo {bpm:g} BPM"
-        case SendMidiProgramChange(instrument=instrument, port=port, channel=channel, program=program):
-            return f"{instrument.name} ({port.name}) ch {channel} → PC {program}"
+        case SendMidiProgramChange(device=device, port=port, channel=channel, program=program):
+            return f"{device.name} ({port.name}) ch {channel} → PC {program}"
     return type(action).__name__

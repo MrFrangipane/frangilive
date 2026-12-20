@@ -122,9 +122,9 @@ class FrangiliveApp:
         """MIDI transport state."""
         return self._midi.playing
 
-    def last_program(self, instrument_name: str, channel: int) -> int | None:
+    def last_program(self, device_name: str, channel: int) -> int | None:
         """Last program sent to a device channel, whatever sent it."""
-        return self._midi.last_program(instrument_name, channel)
+        return self._midi.last_program(device_name, channel)
 
     # Lifecycle (called by bootstrap.start_app, in this order)
 
@@ -181,25 +181,25 @@ class FrangiliveApp:
 
     # MIDI clock
 
-    def connect_midi_clock(self, instrument_name: str, port_name: str | None = None) -> bool:
-        return self._save_midi_change(self._midi.connect(instrument_name, port_name))
+    def connect_midi_clock(self, device_name: str, port_name: str | None = None) -> bool:
+        return self._save_midi_change(self._midi.connect(device_name, port_name))
 
-    def disconnect_midi_clock(self, instrument_name: str) -> bool:
-        return self._save_midi_change(self._midi.disconnect(instrument_name))
+    def disconnect_midi_clock(self, device_name: str) -> bool:
+        return self._save_midi_change(self._midi.disconnect(device_name))
 
-    def set_midi_clock_flags(self, instrument_name: str, clock: bool | None = None,
+    def set_midi_clock_flags(self, device_name: str, clock: bool | None = None,
                              transport: bool | None = None) -> bool:
-        return self._save_midi_change(self._midi.set_flags(instrument_name, clock, transport))
+        return self._save_midi_change(self._midi.set_flags(device_name, clock, transport))
 
-    def set_midi_channel(self, instrument_name: str, channel: int) -> bool:
-        return self._save_midi_change(self._midi.set_channel(instrument_name, channel))
+    def set_midi_channel(self, device_name: str, channel: int) -> bool:
+        return self._save_midi_change(self._midi.set_channel(device_name, channel))
 
-    def send_midi_program_change(self, instrument_name: str, program: int) -> bool:
-        return self._save_midi_change(self._midi.send_program_change(instrument_name, program))
+    def send_midi_program_change(self, device_name: str, program: int) -> bool:
+        return self._save_midi_change(self._midi.send_program_change(device_name, program))
 
-    def send_program_change_to(self, instrument_name: str, channel: int, program: int) -> bool:
+    def send_program_change_to(self, device_name: str, channel: int, program: int) -> bool:
         """Program change to any channel of a device's first MIDI input, clock target or not. Not persisted."""
-        sent = self._midi.send_program_change_to(instrument_name, channel, program)
+        sent = self._midi.send_program_change_to(device_name, channel, program)
         if sent:
             self.clock_changed.emit()
         return sent

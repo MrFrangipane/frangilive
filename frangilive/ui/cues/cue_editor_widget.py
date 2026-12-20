@@ -323,20 +323,20 @@ class CueEditorWidget(QWidget):
         self._add_menu.addAction(icons.icon(TEMPO_ICON), "Tempo (live tempo)",
                                  lambda: self.add_action(self._live_action(TEMPO_KEY)))
         programs = self._add_menu.addMenu(icons.icon(PROGRAM_ICON), "Program change")
-        for instrument in self._app.device_library.instruments_with_midi:
-            programs.addAction(instrument.name, lambda name=instrument.name: self.add_program_change(name))
+        for device in self._app.device_library.devices_with_midi:
+            programs.addAction(device.name, lambda name=device.name: self.add_program_change(name))
 
     def _live_action(self, key) -> CueAction:
         return self._app.live_state()[key]
 
-    def add_program_change(self, instrument_name: str) -> None:
+    def add_program_change(self, device_name: str) -> None:
         """Adds a program change to a device: its clock channel if it gets the clock, its last program sent."""
-        instrument = self._app.device_library.get_instrument(instrument_name)
-        target = self._app.midi_clock.get_target(instrument_name)
+        device = self._app.device_library.get_device(device_name)
+        target = self._app.midi_clock.get_target(device_name)
         channel = target.channel if target is not None else 1
         port_name = target.port.name if target is not None else None
-        program = self._app.last_program(instrument_name, channel) or 0
-        self.add_action(SendMidiProgramChange.for_instrument(instrument, channel, program, port_name))
+        program = self._app.last_program(device_name, channel) or 0
+        self.add_action(SendMidiProgramChange.for_device(device, channel, program, port_name))
 
     def add_action(self, action: CueAction) -> None:
         if self._cue is None or not self._editable:

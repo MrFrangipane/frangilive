@@ -39,27 +39,27 @@ class TestIconRendering(unittest.TestCase):
         self.app = make_app(device_repo=self.device_repo, audio=self.mock_audio)
 
     def test_device_library_icon_extensions_are_svg(self):
-        for instrument in self.device_lib.audio_instruments:
-            self.assertIsNotNone(instrument.icon_name)
+        for device in self.device_lib.devices:
+            self.assertIsNotNone(device.icon_name)
             self.assertTrue(
-                instrument.icon_name.endswith(".svg"),
-                f"Instrument {instrument.name} icon {instrument.icon_name} does not end with .svg",
+                device.icon_name.endswith(".svg"),
+                f"Device {device.name} icon {device.icon_name} does not end with .svg",
             )
 
     def test_all_svg_icons_exist_and_are_valid(self):
         icons_resource = files("frangilive.resources.icons")
-        for instrument in self.device_lib.audio_instruments:
-            icon_path = icons_resource.joinpath(instrument.icon_name)
+        for device in self.device_lib.devices:
+            icon_path = icons_resource.joinpath(device.icon_name)
             with as_file(icon_path) as p:
                 self.assertTrue(os.path.exists(p), f"Icon file {p} does not exist")
                 renderer = QSvgRenderer(str(p))
-                self.assertTrue(renderer.isValid(), f"Icon {instrument.icon_name} is not a valid SVG")
+                self.assertTrue(renderer.isValid(), f"Icon {device.icon_name} is not a valid SVG")
 
     def test_patcher_widget_loads_svg_icons(self):
         widget = PatcherWidget(app=self.app)
-        for instrument in self.device_lib.audio_instruments:
-            self.assertIn(instrument.name, widget._icons)
-            icon = widget._icons[instrument.name]
+        for device in self.device_lib.devices:
+            self.assertIn(device.name, widget._icons)
+            icon = widget._icons[device.name]
             self.assertIsInstance(icon, QSvgRenderer)
             self.assertTrue(icon.isValid())
 

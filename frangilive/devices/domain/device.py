@@ -5,7 +5,7 @@ from .midi_port import MidiPort
 
 
 @dataclass
-class AudioInstrument:
+class Device:
     name: str
     inputs: list[AudioPort] = field(default_factory=list)
     outputs: list[AudioPort] = field(default_factory=list)

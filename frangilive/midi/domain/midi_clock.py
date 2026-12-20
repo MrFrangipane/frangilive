@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from frangilive.devices.domain.device_library import DeviceLibrary
 
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.midi_port import MidiPort
 
 _logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ def clamp_bpm(bpm: float) -> float:
 
 @dataclass(frozen=True)
 class MidiClockTargetSnapshot:
-    instrument: str
+    device: str
     port: str
     clock: bool = True
     transport: bool = True
@@ -32,7 +32,7 @@ class MidiClockTargetSnapshot:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "instrument": self.instrument,
+            "instrument": self.device,
             "port": self.port,
             "clock": self.clock,
             "transport": self.transport,
@@ -43,7 +43,7 @@ class MidiClockTargetSnapshot:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MidiClockTargetSnapshot:
         return cls(
-            instrument=data["instrument"],
+            device=data["instrument"],
             port=data["port"],
             clock=bool(data.get("clock", True)),
             transport=bool(data.get("transport", True)),
@@ -71,7 +71,7 @@ class MidiClockSnapshot:
 @dataclass
 class MidiClockTarget:
     """A device MIDI input that receives the clock: clock ticks, transport (Start/Stop) and program changes."""
-    instrument: AudioInstrument
+    device: Device
     port: MidiPort
     clock: bool = True
     transport: bool = True
@@ -85,7 +85,7 @@ class MidiClockTarget:
             raise ValueError(f"MIDI program must be 0-127, got {self.program}")
 
     def to_snapshot(self) -> MidiClockTargetSnapshot:
-        return MidiClockTargetSnapshot(self.instrument.name, self.port.name, self.clock,
+        return MidiClockTargetSnapshot(self.device.name, self.port.name, self.clock,
                                        self.transport, self.channel, self.program)
 
 
@@ -99,8 +99,8 @@ class MidiClock:
         self.bpm = clamp_bpm(self.bpm)
         self.targets = list(self.targets)
 
-    def get_target(self, instrument_name: str) -> MidiClockTarget | None:
-        return next((t for t in self.targets if t.instrument.name == instrument_name), None)
+    def get_target(self, device_name: str) -> MidiClockTarget | None:
+        return next((t for t in self.targets if t.device.name == device_name), None)
 
     def to_snapshot(self) -> MidiClockSnapshot:
         return MidiClockSnapshot(self.bpm, tuple(t.to_snapshot() for t in self.targets))
@@ -109,13 +109,13 @@ class MidiClock:
     def from_snapshot(cls, snapshot: MidiClockSnapshot, library: DeviceLibrary) -> MidiClock:
         targets = []
         for ts in snapshot.targets:
-            instrument = library.get_instrument(ts.instrument)
+            device = library.get_device(ts.device)
             try:
-                if instrument is None:
-                    raise ValueError(f"instrument '{ts.instrument}' not found in library '{library.name}'")
-                if any(t.instrument.name == ts.instrument for t in targets):
-                    raise ValueError(f"duplicate target '{ts.instrument}'")
-                targets.append(MidiClockTarget(instrument, instrument.get_midi_input(ts.port), ts.clock,
+                if device is None:
+                    raise ValueError(f"device '{ts.device}' not found in library '{library.name}'")
+                if any(t.device.name == ts.device for t in targets):
+                    raise ValueError(f"duplicate target '{ts.device}'")
+                targets.append(MidiClockTarget(device, device.get_midi_input(ts.port), ts.clock,
                                                ts.transport, ts.channel, ts.program))
             except ValueError as e:
                 _logger.warning("Skipping MIDI clock target: %s", e)

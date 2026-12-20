@@ -7,7 +7,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QMenu, QWidget
 
 from frangilive.app import FrangiliveApp
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.events import Event
 from frangilive.patcher.domain.audio_connection import AudioConnection
 from frangilive.ui.app_events import subscribe
@@ -55,14 +55,14 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         # Drag & Touch state
         self._is_dragging = False
-        self._drag_source_device: AudioInstrument | None = None
+        self._drag_source_device: Device | None = None
         self._drag_source_port: str | None = None
         self._current_drag_pos = QPointF()
 
         self._press_pos = QPointF()
-        self._press_device: AudioInstrument | None = None
-        self._hover_target_device: AudioInstrument | None = None
-        self._hover_invalid_target_device: AudioInstrument | None = None
+        self._press_device: Device | None = None
+        self._hover_target_device: Device | None = None
+        self._hover_invalid_target_device: Device | None = None
 
         # Timers for touch & long press (configurable)
         self._long_press_timer = QTimer(self)
@@ -92,19 +92,19 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         """Object whose `connections` are drawn, and that answers `would_create_cycle_between`: the app itself."""
         return app
 
-    def _outputs(self, device: AudioInstrument) -> list:
+    def _outputs(self, device: Device) -> list:
         return device.outputs
 
-    def _inputs(self, device: AudioInstrument) -> list:
+    def _inputs(self, device: Device) -> list:
         return device.inputs
 
-    def _default_output(self, device: AudioInstrument):
+    def _default_output(self, device: Device):
         return device.get_default_output()
 
-    def _default_input(self, device: AudioInstrument):
+    def _default_input(self, device: Device):
         return device.get_default_input()
 
-    def _is_device_enabled(self, device: AudioInstrument) -> bool:
+    def _is_device_enabled(self, device: Device) -> bool:
         return True
 
     def _canvas_center(self):
@@ -112,8 +112,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     @staticmethod
     def _connection_key(connection):
-        return (connection.source_instrument.name, connection.source_port.name,
-                connection.target_instrument.name, connection.target_port.name)
+        return (connection.source_device.name, connection.source_port.name,
+                connection.target_device.name, connection.target_port.name)
 
     # -------------------------------------------------------------------------
     # Selection (edited by the wire panel)
@@ -141,21 +141,21 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     def _load_icons(self):
         """Loads all icons from resources into the cache."""
         icons_resource = files("frangilive.resources.icons")
-        for instrument in self._device_library.audio_instruments:
-            if instrument.icon_name:
+        for device in self._device_library.devices:
+            if device.icon_name:
                 try:
-                    icon_path = icons_resource.joinpath(instrument.icon_name)
+                    icon_path = icons_resource.joinpath(device.icon_name)
                     with as_file(icon_path) as p:
-                        if instrument.icon_name.lower().endswith(".svg"):
+                        if device.icon_name.lower().endswith(".svg"):
                             renderer = QSvgRenderer(str(p))
                             if renderer.isValid():
-                                self._icons[instrument.name] = renderer
+                                self._icons[device.name] = renderer
                         else:
                             image = QImage(str(p))
                             if not image.isNull():
-                                self._icons[instrument.name] = image
+                                self._icons[device.name] = image
                 except Exception as e:
-                    print(f"Failed to load icon {instrument.icon_name} for {instrument.name}: {e}")
+                    print(f"Failed to load icon {device.icon_name} for {device.name}: {e}")
 
     @property
     def config(self) -> PatcherWidgetConfig:
@@ -183,8 +183,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     def _calculate_node_rects(self) -> dict[str, QRectF]:
         """Calculates circular positions for all devices in the library."""
         rects: dict[str, QRectF] = {}
-        instruments = self._device_library.audio_instruments
-        n = len(instruments)
+        devices = self._device_library.devices
+        n = len(devices)
         if n == 0:
             self._node_rects = rects
             return rects
@@ -195,11 +195,11 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         margin = max(self._config.node_width, self._config.node_height) / 2.0 + self._config.node_margin_padding
         radius = max(self._config.min_layout_radius, min(self.width(), self.height()) / 2.0 - margin)
 
-        for i, instrument in enumerate(instruments):
+        for i, device in enumerate(devices):
             angle = -math.pi / 2.0 + (2.0 * math.pi * i) / n
             x = center_x + radius * math.cos(angle)
             y = center_y + radius * math.sin(angle)
-            rects[instrument.name] = QRectF(
+            rects[device.name] = QRectF(
                 x - self._config.node_width / 2.0,
                 y - self._config.node_height / 2.0,
                 self._config.node_width,
@@ -209,7 +209,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         self._node_rects = rects
         return rects
 
-    def _get_device_at_pos(self, pos: QPointF) -> AudioInstrument | None:
+    def _get_device_at_pos(self, pos: QPointF) -> Device | None:
         """Finds the device node at the given position with touch padding."""
         touch_padding = self._config.node_touch_padding
         for name, rect in self._node_rects.items():
@@ -222,7 +222,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
                 )
             )
             if padded_shape.contains(pos):
-                device = self._device_library.get_instrument(name)
+                device = self._device_library.get_device(name)
                 if device is not None and self._is_device_enabled(device):
                     return device
 
@@ -234,8 +234,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             offset_idx: int = 0,
     ) -> QPainterPath:
         """Builds the visual path for an existing connection."""
-        src_rect = self._node_rects.get(connection.source_instrument.name)
-        tgt_rect = self._node_rects.get(connection.target_instrument.name)
+        src_rect = self._node_rects.get(connection.source_device.name)
+        tgt_rect = self._node_rects.get(connection.target_device.name)
         if not src_rect or not tgt_rect:
             return QPainterPath()
 
@@ -261,7 +261,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         # Grouping logic must match painter._draw_connection_arrows to ensure correct hit-testing
         drawn_pairs: dict[tuple[str, str], int] = {}
         for conn in self._patcher.connections:
-            pair = tuple(sorted((conn.source_instrument.name, conn.target_instrument.name)))
+            pair = tuple(sorted((conn.source_device.name, conn.target_device.name)))
             offset_idx = drawn_pairs.get(pair, 0)
             drawn_pairs[pair] = offset_idx + 1
 
@@ -276,8 +276,8 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _is_target_valid_for_connection(
             self,
-            source: AudioInstrument,
-            target: AudioInstrument,
+            source: Device,
+            target: Device,
     ) -> bool:
         """Checks whether target has available inputs and connecting source->target is acyclic."""
         if not self._inputs(target):
@@ -370,9 +370,9 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             self._press_device = None
             conn = self._get_connection_at_pos(pos)
             if conn:
-                pair = {conn.source_instrument.name, conn.target_instrument.name}
+                pair = {conn.source_device.name, conn.target_device.name}
                 candidates = [c for c in self._patcher.connections
-                              if {c.source_instrument.name, c.target_instrument.name} == pair]
+                              if {c.source_device.name, c.target_device.name} == pair]
                 keys = [self._connection_key(c) for c in candidates]
                 if self._selected_key in keys:
                     conn = candidates[(keys.index(self._selected_key) + 1) % len(candidates)]
@@ -480,7 +480,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             current_default = default_out.name if default_out else None
 
             dialog = PortSelectorDialog(
-                instrument_name=device.name,
+                device_name=device.name,
                 port_names=port_names,
                 current_default=current_default,
                 is_output=True,
@@ -528,7 +528,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
         current_default = default_in.name if default_in else None
 
         dialog = PortSelectorDialog(
-            instrument_name=target_device.name,
+            device_name=target_device.name,
             port_names=port_names,
             current_default=current_default,
             is_output=False,
@@ -546,7 +546,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         self._cancel_drag()
 
-    def _show_device_config(self, device: AudioInstrument):
+    def _show_device_config(self, device: Device):
         """Opens port selection menu to customize default input or output."""
         menu = QMenu(self)
 
@@ -570,7 +570,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         dev_conns = [
             c for c in self._patcher.connections
-            if c.source_instrument == device or c.target_instrument == device
+            if c.source_device == device or c.target_device == device
         ]
         if dev_conns:
             menu.addSeparator()
@@ -585,7 +585,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
             )
         )
 
-    def _select_default_port(self, device: AudioInstrument, is_output: bool):
+    def _select_default_port(self, device: Device, is_output: bool):
         port_list = device.outputs if is_output else device.inputs
         if len(port_list) <= 1:
             if len(port_list) == 1:
@@ -597,7 +597,7 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
         default_port = device.get_default_output() if is_output else device.get_default_input()
         dialog = PortSelectorDialog(
-            instrument_name=device.name,
+            device_name=device.name,
             port_names=[p.name for p in port_list],
             current_default=default_port.name if default_port else None,
             is_output=is_output,
@@ -615,9 +615,9 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def _connect_devices(
             self,
-            source: AudioInstrument,
+            source: Device,
             source_port: str,
-            target: AudioInstrument,
+            target: Device,
             target_port: str,
     ):
         success = self._app.connect(source.name, source_port, target.name, target_port)
@@ -627,18 +627,18 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
 
     def disconnect_connection(self, connection: AudioConnection):
         success = self._app.disconnect(
-            connection.source_instrument.name,
+            connection.source_device.name,
             connection.source_port.name,
-            connection.target_instrument.name,
+            connection.target_device.name,
             connection.target_port.name,
         )
         if not success:
             self.refresh()
 
-    def _disconnect_device_connections(self, device: AudioInstrument):
+    def _disconnect_device_connections(self, device: Device):
         to_disconnect = [
             c for c in list(self._patcher.connections)
-            if c.source_instrument == device or c.target_instrument == device
+            if c.source_device == device or c.target_device == device
         ]
         for conn in to_disconnect:
             self.disconnect_connection(conn)

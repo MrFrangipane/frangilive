@@ -1,14 +1,14 @@
 import unittest
 
-from frangilive.devices.domain.audio_instrument import AudioInstrument
+from frangilive.devices.domain.device import Device
 from frangilive.devices.domain.audio_port import AudioPort
 from frangilive.devices.infrastructure.json_device_repository import JsonDeviceRepository
 
 
-class TestAudioInstrument(unittest.TestCase):
+class TestDevice(unittest.TestCase):
 
     def test_default_ports_initial_resolution(self):
-        inst = AudioInstrument(
+        inst = Device(
             name="TestSynth",
             inputs=[AudioPort(name="In L", left="sys:in_1"), AudioPort(name="In R", left="sys:in_2")],
             outputs=[AudioPort(name="Out Main", left="sys:out_1"), AudioPort(name="Out Aux", left="sys:out_2")]
@@ -18,7 +18,7 @@ class TestAudioInstrument(unittest.TestCase):
         self.assertEqual(inst.get_default_output().name, "Out Main")
 
     def test_customize_default_input_and_output(self):
-        inst = AudioInstrument(
+        inst = Device(
             name="TestSynth",
             inputs=[AudioPort(name="In L", left="sys:in_1"), AudioPort(name="In R", left="sys:in_2")],
             outputs=[AudioPort(name="Out Main", left="sys:out_1"), AudioPort(name="Out Aux", left="sys:out_2")]
@@ -30,7 +30,7 @@ class TestAudioInstrument(unittest.TestCase):
         self.assertEqual(inst.get_default_output().name, "Out Aux")
 
     def test_set_invalid_default_port_raises_value_error(self):
-        inst = AudioInstrument(
+        inst = Device(
             name="TestSynth",
             inputs=[AudioPort(name="In L", left="sys:in_1")],
             outputs=[AudioPort(name="Out Main", left="sys:out_1")]
@@ -44,9 +44,9 @@ class TestAudioInstrument(unittest.TestCase):
     def test_json_device_repository_loads_default_ports(self):
         repo = JsonDeviceRepository()
         lib = repo.load_library()
-        self.assertGreater(len(lib.audio_instruments), 0)
+        self.assertGreater(len(lib.devices), 0)
 
-        for inst in lib.audio_instruments:
+        for inst in lib.devices:
             if inst.inputs:
                 self.assertIsNotNone(inst.get_default_input())
             if inst.outputs:
