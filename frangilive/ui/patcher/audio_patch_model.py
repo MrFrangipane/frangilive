@@ -54,6 +54,13 @@ class AudioPatchModel:
             return source, source_port, target, target_port
         return None
 
+    def reconnect(self, edge: Hashable, source: str, source_port: str, target: str, target_port: str
+                  ) -> ConnectionKey | None:
+        connection = self.connection(edge)
+        if connection is not None and self._app.move_connection(connection, source, source_port, target, target_port):
+            return source, source_port, target, target_port
+        return None
+
     def disconnect(self, edge: Hashable) -> bool:
         connection = self.connection(edge)
         return connection is not None and self._app.disconnect(connection)

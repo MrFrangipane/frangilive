@@ -187,6 +187,12 @@ class FrangiliveApp:
         """Moves a connection to other ports of the same devices."""
         return self._patch_changed(self._connections.set_ports(connection, source_port_name, target_port_name))
 
+    def move_connection(self, connection: AudioConnection, source_name: str, source_port_name: str,
+                        target_name: str, target_port_name: str) -> bool:
+        """Moves a connection to other ports, possibly of other devices, keeping its level."""
+        return self._patch_changed(self._connections.move(connection, source_name, source_port_name,
+                                                          target_name, target_port_name))
+
     def set_connection_level(self, connection: AudioConnection, level_db: float) -> bool:
         return self._patch_changed(self._connections.set_level(connection, level_db))
 
@@ -197,6 +203,10 @@ class FrangiliveApp:
 
     def disconnect_midi_clock(self, device_name: str) -> bool:
         return self._save_midi_change(self._midi.disconnect(device_name))
+
+    def move_midi_clock(self, device_name: str, new_device_name: str, port_name: str | None = None) -> bool:
+        """Moves a clock target to another device, keeping its clock, transport and channel settings."""
+        return self._save_midi_change(self._midi.move(device_name, new_device_name, port_name))
 
     def set_midi_clock_flags(self, device_name: str, clock: bool | None = None,
                              transport: bool | None = None) -> bool:

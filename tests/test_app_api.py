@@ -58,6 +58,19 @@ class TestFacade(unittest.TestCase):
         self.assertEqual(self.app.live.patch.connections[0].source_port, output)
         self.assertFalse(self.app.set_connection_ports(connection, output.name, connection.target_port.name))  # Gone
 
+    def test_move_connection_keeps_its_level(self):
+        connection = self.app.live.patch.connections[0]
+        self.app.set_connection_level(connection, -6.0)
+        syntakt = self.app.device_library.get_device("Syntakt")
+        output = syntakt.get_default_output().name
+        target = connection.target_port.name
+        self.assertTrue(self.app.move_connection(connection, "Syntakt", output, "Main LR", target))
+        moved = self.app.live.patch.connections[0]
+        self.assertEqual((moved.source_device, moved.level_db), (syntakt, -6.0))
+        self.assertFalse(self.app.move_connection(connection, "Syntakt", output, "Main LR", target))  # Gone
+        self.assertFalse(self.app.move_connection(moved, "Main LR", "Nope", "Main LR", target))
+        self.assertEqual(self.app.live.patch.connections, (moved,))
+
     def test_connection_commands_find_connections_by_ports(self):
         connection = self.app.live.patch.connections[0]
         self.assertTrue(self.app.set_connection_level(connection, -6.0))

@@ -86,6 +86,18 @@ class TestMidiClock(_Base):
         self.assertEqual(self.clock.outputs, {})
         self.assertFalse(self.app.disconnect_midi_clock("Digitakt"))
 
+    def test_move_keeps_the_target_settings(self):
+        self.app.connect_midi_clock("Digitakt")
+        self.app.set_midi_clock_flags("Digitakt", transport=False)
+        self.app.set_midi_channel("Digitakt", 5)
+        self.app.connect_midi_clock("Syntakt")
+        self.assertFalse(self.app.move_midi_clock("Digitakt", "Syntakt"))  # Already a target
+        self.assertFalse(self.app.move_midi_clock("Digitakt", "Main LR"))  # No MIDI
+        self.assertTrue(self.app.move_midi_clock("Digitakt", "Big Sky"))
+        target = self.app.midi_clock.targets[0]
+        self.assertEqual((target.device.name, target.transport, target.channel), ("Big Sky", False, 5))
+        self.assertEqual(self.clock.outputs, {_pattern("Syntakt"): (True, True), "Fireface*Port 2": (True, False)})
+
     def test_transport_tempo_and_program_change(self):
         self.app.connect_midi_clock("Big Sky")
         self.assertEqual(self.app.set_midi_bpm(500), 300.0)
@@ -278,6 +290,21 @@ class TestMidiClockUI(_Base):
         self.panel.delete_button.click()
         self.assertEqual(self.app.midi_clock.targets, [])
         self.assertFalse(self.panel.delete_button.isEnabled())
+
+    def test_drag_the_selected_wire_end_to_another_device(self):
+        widget, rects = self._widget()
+        self.app.connect_midi_clock("Big Sky")
+        self.app.set_midi_channel("Big Sky", 3)
+        widget.select("Big Sky")
+        handles = widget._selected_handles()
+        self.assertEqual([is_source for is_source, _ in handles], [False])  # The clock is the only source
+        end = handles[0][1]
+        widget._handle_press(end)
+        widget._handle_move(rects["Digitakt"].center())
+        self.assertEqual(widget._hover_target, "Digitakt")
+        widget._handle_release(rects["Digitakt"].center())
+        self.assertEqual([(t.device.name, t.channel) for t in self.app.midi_clock.targets], [("Digitakt", 3)])
+        self.assertEqual(widget.selected_key, "Digitakt")
 
     def test_tapping_wire_panel_keeps_selection(self):
         context = MidiContextWidget(app=self.app)
