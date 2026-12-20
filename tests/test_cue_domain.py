@@ -495,15 +495,15 @@ class TestAppCueMethods(unittest.TestCase):
         self.assertIs(app.cues.live_cue, cue1)
 
         app.empty_patch()
-        self.assertEqual(len(app.patch.connections), 0)
+        self.assertEqual(len(app.live.patch.connections), 0)
         self.assertTrue(app.is_live_cue_modified())
 
         app.go_to_first_cue()
-        self.assertEqual(len(app.patch.connections), 1)
+        self.assertEqual(len(app.live.patch.connections), 1)
 
         self.assertIs(app.delete_cue(), cue1)
         self.assertEqual(len(app.cues), 0)
-        self.assertEqual(len(app.patch.connections), 0)
+        self.assertEqual(len(app.live.patch.connections), 0)
 
 
 if __name__ == "__main__":

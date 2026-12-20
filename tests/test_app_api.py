@@ -3,6 +3,7 @@ import unittest
 from frangilive.cues.domain.cue import Cue
 from frangilive.cues.domain.cue_action import PATCH_KEY, TEMPO_KEY, SetTempo
 from frangilive.cues.domain.cue_list import CueList, CueListView
+from frangilive.live.domain.live_state import LiveStateView
 from frangilive.project.domain.project import Project
 from tests.app_fixtures import InMemoryProjectRepository, add_cue, make_app
 
@@ -19,37 +20,52 @@ class TestFacade(unittest.TestCase):
         public = {name for name in vars(self.app) if not name.startswith("_")}
         self.assertEqual(public, {"patch_changed", "clock_changed", "cues_changed", "live_changed"})
         for name in ("patcher", "cue_list", "manage_cues", "manage_connections", "manage_midi_clock",
-                     "manage_engine", "midi_clock_gateway", "project", "project_repo", "device_repo", "live"):
+                     "manage_engine", "midi_clock_gateway", "project", "project_repo", "device_repo", "live_state"):
             self.assertFalse(hasattr(self.app, name), name)
 
+    def test_live_view_is_read_only_and_follows_the_app(self):
+        live = self.app.live
+        self.assertIsInstance(live, LiveStateView)
+        for name in ("patch", "bpm", "playing"):
+            with self.assertRaises(AttributeError):
+                setattr(live, name, None)
+        with self.assertRaises(AttributeError):
+            live.record_program  # noqa: B018
+        self.app.send_program_change_to("Digitakt", 3, 9)
+        self.app.start_midi_transport()
+        self.assertTrue(live.playing)  # A view: no need to read app.live again
+        self.assertEqual(live.last_program("Digitakt", 3), 9)
+        with self.assertRaises(TypeError):
+            live.programs[("Digitakt", 3)] = None
+
     def test_patch_is_an_immutable_value(self):
-        patch = self.app.patch
+        patch = self.app.live.patch
         self.assertIsInstance(patch.connections, tuple)
         self.app.empty_patch()
         self.assertEqual(len(patch.connections), 1)
-        self.assertEqual(self.app.patch.connections, ())
+        self.assertEqual(self.app.live.patch.connections, ())
 
     def test_patch_queries(self):
-        self.assertEqual(len(self.app.patch.between("Digitakt", "Main LR")), 1)
-        self.assertEqual(self.app.patch.between("Main LR", "Digitakt"), [])
-        self.assertTrue(self.app.patch.would_create_cycle_between("Main LR", "Digitakt"))
-        self.assertFalse(self.app.patch.would_create_cycle_between("Digitakt", "Main LR"))
+        self.assertEqual(len(self.app.live.patch.between("Digitakt", "Main LR")), 1)
+        self.assertEqual(self.app.live.patch.between("Main LR", "Digitakt"), [])
+        self.assertTrue(self.app.live.patch.would_create_cycle_between("Main LR", "Digitakt"))
+        self.assertFalse(self.app.live.patch.would_create_cycle_between("Digitakt", "Main LR"))
 
     def test_set_connection_ports(self):
-        connection = self.app.patch.connections[0]
+        connection = self.app.live.patch.connections[0]
         output = next(p for p in connection.source_device.outputs if p != connection.source_port)
         self.assertTrue(self.app.set_connection_ports(connection, output.name, connection.target_port.name))
-        self.assertEqual(self.app.patch.connections[0].source_port, output)
+        self.assertEqual(self.app.live.patch.connections[0].source_port, output)
         self.assertFalse(self.app.set_connection_ports(connection, output.name, connection.target_port.name))  # Gone
 
     def test_connection_commands_find_connections_by_ports(self):
-        connection = self.app.patch.connections[0]
+        connection = self.app.live.patch.connections[0]
         self.assertTrue(self.app.set_connection_level(connection, -6.0))
         self.assertTrue(self.app.set_connection_level(connection, -3.0))  # Read before the change: same ports
-        self.assertEqual(self.app.patch.connections[0].level_db, -3.0)
+        self.assertEqual(self.app.live.patch.connections[0].level_db, -3.0)
         self.assertTrue(self.app.disconnect(connection))
         self.assertFalse(self.app.disconnect(connection))
-        self.assertEqual(self.app.patch.connections, ())
+        self.assertEqual(self.app.live.patch.connections, ())
 
     def test_cue_list_view_is_read_only(self):
         add_cue(self.app, Cue("A"))
@@ -74,23 +90,23 @@ class TestFacade(unittest.TestCase):
         self.assertIn(("pc", "Digitakt", 3), self.app.live_actions())
 
     def test_transport_and_tempos(self):
-        self.assertFalse(self.app.is_playing)
+        self.assertFalse(self.app.live.playing)
         self.app.start_midi_transport()
-        self.assertTrue(self.app.is_playing)
+        self.assertTrue(self.app.live.playing)
         self.app.stop_midi_transport()
-        self.assertFalse(self.app.is_playing)
+        self.assertFalse(self.app.live.playing)
 
         self.app.set_midi_bpm(100)
-        self.assertEqual((self.app.live_bpm, self.app.midi_clock.bpm), (100.0, 100.0))
+        self.assertEqual((self.app.live.bpm, self.app.midi_clock.bpm), (100.0, 100.0))
         add_cue(self.app, Cue("Fast", actions=[SetTempo(150)]))
         self.app.go()
-        self.assertEqual((self.app.live_bpm, self.app.midi_clock.bpm), (150.0, 100.0))  # Project tempo kept
+        self.assertEqual((self.app.live.bpm, self.app.midi_clock.bpm), (150.0, 100.0))  # Project tempo kept
 
     def test_program_changes(self):
-        self.assertIsNone(self.app.last_program("Digitakt", 3))
+        self.assertIsNone(self.app.live.last_program("Digitakt", 3))
         saves = self.repo.save_count
         self.assertTrue(self.app.send_program_change_to("Digitakt", 3, 9))
-        self.assertEqual(self.app.last_program("Digitakt", 3), 9)
+        self.assertEqual(self.app.live.last_program("Digitakt", 3), 9)
         self.assertEqual(self.repo.save_count, saves)  # Not part of the MIDI clock setup: not saved
         self.assertFalse(self.app.send_program_change_to("Digitakt", 17, 9))
         self.assertFalse(self.app.send_program_change_to("Main LR", 1, 9))  # No MIDI input

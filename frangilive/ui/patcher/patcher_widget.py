@@ -90,9 +90,9 @@ class PatcherWidget(PatcherPainterMixin, QWidget):
     def _patcher_view(self, app: FrangiliveApp):
         """
         Object whose `connections` are drawn, and that answers `would_create_cycle_between` and `involving`:
-        the app's patch. Read again on each use: the patch is immutable, each change makes a new one.
+        the live patch. Read again on each use: the patch is immutable, each change makes a new one.
         """
-        return app.patch
+        return app.live.patch
 
     @property
     def _patcher(self):
